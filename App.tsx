@@ -22,6 +22,7 @@ import { ProfileScreen } from './src/components/ProfileScreen';
 import { ExploreScreen } from './src/components/ExploreScreen';
 import { OnboardingFlow } from './src/components/OnboardingFlow';
 import { AccountMenu } from './src/components/AccountMenu';
+import { AppSignIn } from './src/components/AppSignIn';
 import { UpdateRequired, useUpdateRequired } from './src/components/UpdateRequired';
 import { startPurchases } from './src/tokbux/purchases';
 import { AnimatedSplash } from './src/components/AnimatedSplash';
@@ -172,6 +173,8 @@ const AppContent = ({ onReady }: { onReady?: () => void }) => {
   const [pendingChatNotifUserId, setPendingChatNotifUserId] = useState<string | null>(null);
   const [activityNotifNonce, setActivityNotifNonce] = useState(0);
   const [showAuth, setShowAuth] = useState(false);
+  // another app of ours asking to sign in with this account (gametok://app-signin?h=ID); waits until signed in here
+  const [handoffId, setHandoffId] = useState<string | null>(null);
   const [startWithLogin, setStartWithLogin] = useState(false);
   // Like Roblox: sign up or log in first, then no gates anywhere. Stays up after the account exists until the
   // rest of onboarding (genres, profile) is done.
@@ -289,6 +292,8 @@ const AppContent = ({ onReady }: { onReady?: () => void }) => {
   const parseDeepLink = (url: string) => {
     try {
       console.log('[DeepLink] Raw URL received:', url);
+      const signIn = url.match(/app-signin\?(?:[^#]*&)?h=([A-Za-z0-9_-]{8,40})/);
+      if (signIn) { setHandoffId(signIn[1]); return; }
       let gameId: string | null = null;
 
       // 1. Query parameters (e.g. ?id=xyz or ?game=xyz or ?gameId=xyz from game.html?id=...)
@@ -381,6 +386,7 @@ const AppContent = ({ onReady }: { onReady?: () => void }) => {
             onNotifChatHandled={() => setPendingChatNotifUserId(null)}
             notifActivityNonce={activityNotifNonce}
           />
+          {handoffId && <AppSignIn id={handoffId} onDone={() => setHandoffId(null)} />}
         </View>
       </DeepLinkContext.Provider>
     </AuthScreenContext.Provider>
