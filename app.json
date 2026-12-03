@@ -26,7 +26,7 @@
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#1a0f33"
+        "backgroundColor": "#08241a"
       },
       "package": "com.vogeza",
       "permissions": [
