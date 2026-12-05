@@ -15,6 +15,8 @@
       "bundleIdentifier": "com.olasubomi.gametok",
       "buildNumber": "57",
       "associatedDomains": [
+        "applinks:pixil.fun",
+        "applinks:www.pixil.fun",
         "applinks:gametok.co"
       ],
       "infoPlist": {
@@ -33,7 +35,49 @@
         "android.permission.MODIFY_AUDIO_SETTINGS",
         "android.permission.RECORD_AUDIO"
       ],
-      "versionCode": 57
+      "versionCode": 57,
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "pixil.fun",
+              "pathPrefix": "/game/"
+            },
+            {
+              "scheme": "https",
+              "host": "pixil.fun",
+              "pathPrefix": "/u/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.pixil.fun",
+              "pathPrefix": "/game/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.pixil.fun",
+              "pathPrefix": "/u/"
+            },
+            {
+              "scheme": "https",
+              "host": "gametok.co",
+              "pathPrefix": "/game/"
+            },
+            {
+              "scheme": "https",
+              "host": "gametok.co",
+              "pathPrefix": "/u/"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"

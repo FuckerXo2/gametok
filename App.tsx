@@ -34,7 +34,8 @@ import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { SocketProvider } from './src/context/SocketContext';
 
 import { addNotificationResponseListener, addNotificationReceivedListener, registerForPushNotifications, savePushToken } from './src/services/notifications';
-import { getToken } from './src/services/api';
+import { getToken, users as usersApi } from './src/services/api';
+import { UserProfileModal } from './src/components/UserProfileModal';
 import { startGameDownload } from './src/services/gameDownloader';
 
 // Prevent native splash from auto-hiding
@@ -175,6 +176,8 @@ const AppContent = ({ onReady }: { onReady?: () => void }) => {
   const [showAuth, setShowAuth] = useState(false);
   // another app of ours asking to sign in with this account (gametok://app-signin?h=ID); waits until signed in here
   const [handoffId, setHandoffId] = useState<string | null>(null);
+  // a shared profile link (pixil.fun/u/<username>): that player's profile opens over the app
+  const [sharedProfile, setSharedProfile] = useState<any>(null);
   const [startWithLogin, setStartWithLogin] = useState(false);
   // Like Roblox: sign up or log in first, then no gates anywhere. Stays up after the account exists until the
   // rest of onboarding (genres, profile) is done.
@@ -294,6 +297,14 @@ const AppContent = ({ onReady }: { onReady?: () => void }) => {
       console.log('[DeepLink] Raw URL received:', url);
       const signIn = url.match(/app-signin\?(?:[^#]*&)?h=([A-Za-z0-9_-]{8,40})/);
       if (signIn) { setHandoffId(signIn[1]); return; }
+      const profile = url.match(/^(?:https:\/\/(?:www\.)?(?:pixil\.fun|gametok\.co)\/|gametok:\/\/)u\/([A-Za-z0-9_]{1,30})/i);
+      if (profile) {
+        usersApi.get(profile[1]).then((r: any) => {
+          const u = r?.user;
+          if (u?.id) setSharedProfile({ id: u.id, username: u.username, displayName: u.displayName, avatar: u.avatar, isFriend: !!r.isMutual });
+        }).catch((e: any) => console.log('[DeepLink] profile lookup failed:', e?.message));
+        return;
+      }
       let gameId: string | null = null;
 
       // 1. Query parameters (e.g. ?id=xyz or ?game=xyz or ?gameId=xyz from game.html?id=...)
@@ -387,6 +398,7 @@ const AppContent = ({ onReady }: { onReady?: () => void }) => {
             notifActivityNonce={activityNotifNonce}
           />
           {handoffId && <AppSignIn id={handoffId} onDone={() => setHandoffId(null)} />}
+          <UserProfileModal visible={!!sharedProfile} onClose={() => setSharedProfile(null)} user={sharedProfile} />
         </View>
       </DeepLinkContext.Provider>
     </AuthScreenContext.Provider>
