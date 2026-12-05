@@ -290,9 +290,8 @@ const isNoRulesFC = (game: any) => {
   const name = String(game.name || '').toLowerCase();
   return id === 'no-rules-fc' || id === 'street-5s' || /no rules fc/i.test(name) || /rules/i.test(name);
 };
-// the games the app lists (the server's catalog has many more; these are the ones made for GameTok)
-const LISTED = new Set(['knockout', 'supreme-fight-club', 'who-among-us', 'tennis', 'hide-and-seek', 'power-clash']);
-export const isListed = (game: any) => isNoRulesFC(game) || LISTED.has(String(game?.id || '').toLowerCase());
+// the games the app lists: the server decides (games.listed), so a game goes on or off with no app update
+export const isListed = (game: any) => isNoRulesFC(game) || game?.listed === true;
 
 export const NO_RULES_FC_GAME = {
   id: 'no-rules-fc',
@@ -329,6 +328,7 @@ export const games = {
       offset: String(offset),
     });
     if (options?.sort) params.set('sort', options.sort);
+    if (!SHOWCASE) params.set('listed', '1');
     try {
       const data = await request(`/games?${params.toString()}`);
       const filtered = ensureNoRulesFC(data?.games || []);
