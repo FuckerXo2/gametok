@@ -170,6 +170,7 @@ const AppContent = ({ onReady }: { onReady?: () => void }) => {
   useEffect(() => { startPurchases(user?.id); }, [user?.id]);
   const [showOnboarding, setShowOnboarding] = useState<boolean>(false);
   const [sharedGameId, setSharedGameId] = useState<string | null>(null);
+  const [sharedGameQuery, setSharedGameQuery] = useState<string | null>(null);
   // Notification deep-links handed down to MainApp (which owns tab state).
   const [pendingChatNotifUserId, setPendingChatNotifUserId] = useState<string | null>(null);
   const [activityNotifNonce, setActivityNotifNonce] = useState(0);
@@ -335,6 +336,11 @@ const AppContent = ({ onReady }: { onReady?: () => void }) => {
 
       if (gameId) {
         console.log('[DeepLink] Successfully parsed gameId:', gameId);
+        // a squad / private-room invite from inside a game rides along to the game (pixil.fun/game/<id>?squad=…)
+        const params = new URLSearchParams(url.split('?')[1]?.split('#')[0] || '');
+        const keep = new URLSearchParams();
+        for (const k of ['squad', 'room', 'with', 'from']) { const v = params.get(k); if (v) keep.set(k, v.slice(0, 80)); }
+        setSharedGameQuery(keep.toString() || null);
         setSharedGameId(gameId);
       } else {
         console.log('[DeepLink] No game ID found in URL:', url);
@@ -344,8 +350,8 @@ const AppContent = ({ onReady }: { onReady?: () => void }) => {
     }
   };
 
-  const clearSharedGame = () => setSharedGameId(null);
-  const openSharedGame = (gameId: string) => setSharedGameId(gameId);
+  const clearSharedGame = () => { setSharedGameId(null); setSharedGameQuery(null); };
+  const openSharedGame = (gameId: string) => { setSharedGameQuery(null); setSharedGameId(gameId); };
 
   const handleOnboardingComplete = () => {
     AsyncStorage.setItem('hasSeenOnboarding', 'true');
@@ -390,7 +396,7 @@ const AppContent = ({ onReady }: { onReady?: () => void }) => {
       showLoginScreen: () => { setStartWithLogin(true); setShowAuth(true); },
       hideAuthScreen: () => setShowAuth(false)
     }}>
-      <DeepLinkContext.Provider value={{ sharedGameId, clearSharedGame, openSharedGame }}>
+      <DeepLinkContext.Provider value={{ sharedGameId, sharedGameQuery, clearSharedGame, openSharedGame }}>
         <View style={{ flex: 1 }}>
           <MainApp
             notifChatUserId={pendingChatNotifUserId}

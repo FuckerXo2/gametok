@@ -114,13 +114,18 @@ export const ExploreScreen: React.FC = () => {
   const [tokbuxOpen, setTokbuxOpen] = useState(false);
   const [recentGameIds, setRecentGameIds] = useState<string[]>([]);
 
-  const { sharedGameId, clearSharedGame } = useDeepLink();
+  const { sharedGameId, sharedGameQuery, clearSharedGame } = useDeepLink();
   useEffect(() => {
-    if (sharedGameId) {
-      const g = allGames.find((x) => x.id === sharedGameId) || { id: sharedGameId, name: sharedGameId };
-      setPlayingGame(g as any);
-      clearSharedGame();
-    }
+    if (!sharedGameId) return;
+    const id = sharedGameId, launchQuery = sharedGameQuery;
+    clearSharedGame();
+    const known = allGames.find((x) => x.id === id);
+    if (known) { setPlayingGame({ ...known, launchQuery } as any); return; }
+    // not in the list yet (cold start from a link): ask for it, so it opens at its real address
+    gamesApi.get(id).then((data: any) => {
+      const g = data?.game || data;
+      setPlayingGame({ ...(g?.id ? g : { id, name: id }), launchQuery } as any);
+    }).catch(() => setPlayingGame({ id, name: id, launchQuery } as any));
   }, [sharedGameId, allGames]);
 
   // Games in the current category. Multi-label: a game shows under every category it carries.

@@ -5,7 +5,8 @@
 // the screen's real shape. Nothing here rotates, spoofs sizes or remaps touches.
 
 import React, { forwardRef, useState, useCallback, useRef } from 'react';
-import { View, StyleSheet, Platform, Alert, DeviceEventEmitter, type StyleProp, type ViewStyle } from 'react-native';
+import { View, StyleSheet, Platform, Alert, DeviceEventEmitter, Share, type StyleProp, type ViewStyle } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
 import { WebView, type WebViewProps } from 'react-native-webview';
 import * as Haptics from 'expo-haptics';
 import { isLandscape, DEFAULT_ORIENTATION, type Orientation } from '../constants/orientation';
@@ -20,16 +21,33 @@ export const GAMES_HOST = 'https://games.gametok.co';
 
 /** Build the play URL for a game. Shared so every surface points at the same place. */
 export const buildGameUrl = (
-  game: { id: string; embedUrl?: string | null },
+  game: { id: string; embedUrl?: string | null; launchQuery?: string | null },
   apiOrigin: string,
 ): string => {
+  // a shared link's own params (pixil.fun/game/<id>?squad=…): the game reads them like on the web
+  const extra = game.launchQuery ? `&${game.launchQuery}` : '';
   if (LOCAL_GAMES[game.id]) return LOCAL_GAMES[game.id];   // dev: the game from this Mac (src/dev/localGames.ts)
   const rawUrl = game.embedUrl
     ? (game.embedUrl.startsWith('/') ? `${apiOrigin}${game.embedUrl}` : game.embedUrl)
     : `${GAMES_HOST}/${game.id}/`;
   const separator = rawUrl.includes('?') ? '&' : '?';
-  return `${rawUrl}${separator}gd_sdk_referrer_url=${encodeURIComponent(GAMES_HOST)}`;
+  return `${rawUrl}${separator}gd_sdk_referrer_url=${encodeURIComponent(GAMES_HOST)}${extra}`;
 };
+
+// Games share their squad links with navigator.share / navigator.clipboard. Android's WebView has no share sheet
+// and its clipboard often refuses, so inside the app both go to the phone's own (GAMETOK_SHARE / GAMETOK_COPY).
+const NATIVE_SHARE_SHIM = `(function () {
+  if (!window.ReactNativeWebView) return;
+  var post = function (m) { window.ReactNativeWebView.postMessage(JSON.stringify(m)); };
+  try {
+    navigator.share = function (d) { d = d || {}; post({ type: 'GAMETOK_SHARE', text: String(d.text || ''), url: String(d.url || ''), title: String(d.title || '') }); return Promise.resolve(); };
+    navigator.canShare = function () { return true; };
+    var cb = navigator.clipboard || {};
+    cb.writeText = function (t) { post({ type: 'GAMETOK_COPY', text: String(t || '') }); return Promise.resolve(); };
+    if (!navigator.clipboard) Object.defineProperty(navigator, 'clipboard', { value: cb, configurable: true });
+  } catch (e) {}
+})();
+`;
 
 type Props = WebViewProps & {
   opaque?: boolean;
@@ -276,6 +294,7 @@ true;
     '\n' +
     GAMETOK_HARDWARE_BRIDGE +
     '\n' +
+    NATIVE_SHARE_SHIM +
     (avatar ? `window.GAMETOK_AVATAR = ${JSON.stringify(avatar)};\n` : '') +
     // which app this is (a game can tell an app too old for it: no version = older than 2.2.0)
     `window.GAMETOK_APP_VERSION = ${JSON.stringify(APP_VERSION)};\n` +
@@ -340,6 +359,13 @@ true;
           };
           setBuyReq({ name, price, was: acct.sales?.[targetId]?.was, thumb: typeof data.thumb === 'string' ? data.thumb : null, buy, done });
         });
+      } else if (data.type === 'GAMETOK_SHARE') {
+        const url = typeof data.url === 'string' ? data.url : '';
+        const text = typeof data.text === 'string' ? data.text : '';
+        const message = url && !text.includes(url) ? `${text} ${url}`.trim() : (text || url);
+        if (message) Share.share(Platform.OS === 'ios' && url ? { message: text || undefined, url } : { message }).catch(() => {});
+      } else if (data.type === 'GAMETOK_COPY') {
+        if (typeof data.text === 'string' && data.text) Clipboard.setStringAsync(data.text).catch(() => {});
       } else if (data.type === 'GAMETOK_OPEN_TOKBUX') {
         DeviceEventEmitter.emit('gametok:open-tokbux');   // the game player opens the TokBux store over the game
       } else if (data.type === 'SCORE' && onScore) {

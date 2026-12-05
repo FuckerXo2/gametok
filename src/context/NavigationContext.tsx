@@ -5,11 +5,14 @@ export type TabName = 'home' | 'explore' | 'rewards' | 'connect' | 'profile';
 // Deep link context - to pass a shared game ID to the games screen
 export interface DeepLinkContextType {
   sharedGameId: string | null;
+  /** the shared link's game params (squad=…&room=…), handed to the game's URL */
+  sharedGameQuery: string | null;
   clearSharedGame: () => void;
   openSharedGame: (gameId: string) => void;
 }
 export const DeepLinkContext = createContext<DeepLinkContextType>({
   sharedGameId: null,
+  sharedGameQuery: null,
   clearSharedGame: () => {},
   openSharedGame: () => {},
 });
