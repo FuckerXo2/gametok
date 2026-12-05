@@ -134,13 +134,14 @@ const Item = ({ label, value, onPress, danger, right }: { label: string; value?:
 
 // Settings: password, theme mode (System default / WhatsApp style), log out
 const SettingsScreen: React.FC<{ visible: boolean; onClose: () => void }> = ({ visible, onClose }) => {
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
   const { isDark, themeMode, setThemeMode } = useTheme();
-  const [form, setForm] = useState<'password' | null>(null);
+  const [form, setForm] = useState<'password' | 'delete' | null>(null);
+  const [hasPassword, setHasPassword] = useState(true);
   const [showThemePicker, setShowThemePicker] = useState(false);
   const [a, setA] = useState(''); const [b, setB] = useState(''); const [c, setC] = useState('');
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
-  useEffect(() => { if (visible) { setForm(null); setShowThemePicker(false); } }, [visible]);
+  useEffect(() => { if (visible) { setForm(null); setShowThemePicker(false); authApi.account().then(r => setHasPassword(!!r.hasPassword)).catch(() => {}); } }, [visible]);
   const start = (f: typeof form) => { setForm(f); setA(''); setB(''); setC(''); setError(''); };
   const run = async (fn: () => Promise<any>, after: () => void) => {
     setBusy(true); setError('');
@@ -151,7 +152,7 @@ const SettingsScreen: React.FC<{ visible: boolean; onClose: () => void }> = ({ v
 
   return (
     <>
-      <Page visible={visible} title={form === 'password' ? 'Change password' : 'Settings'} onClose={form ? () => setForm(null) : onClose}>
+      <Page visible={visible} title={form === 'password' ? 'Change password' : form === 'delete' ? 'Delete account' : 'Settings'} onClose={form ? () => setForm(null) : onClose}>
         {form === 'password' ? (
           <>
             <Text style={[styles.label, { color: isDark ? DIM : '#6b7280' }]}>Current password</Text>
@@ -190,6 +191,36 @@ const SettingsScreen: React.FC<{ visible: boolean; onClose: () => void }> = ({ v
               {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Save</Text>}
             </Pressable>
           </>
+        ) : form === 'delete' ? (
+          <>
+            <Text style={[styles.deleteHead, { color: isDark ? '#fff' : '#111827' }]}>This can’t be undone</Text>
+            <Text style={[styles.deleteBody, { color: isDark ? DIM : '#6b7280' }]}>
+              Your Pixil account is deleted for good, along with your Pixils, items, avatar, friends and your progress in every game. Pixils you bought aren’t refunded.
+            </Text>
+            <Text style={[styles.label, { color: isDark ? DIM : '#6b7280' }]}>{hasPassword ? 'Your password' : 'Type your username to confirm'}</Text>
+            <TextInput
+              style={[styles.input, { backgroundColor: isDark ? BG : '#f1f3f5', color: isDark ? '#fff' : '#111827', borderColor: isDark ? LINE : 'rgba(0,0,0,0.1)' }]}
+              value={a}
+              onChangeText={setA}
+              secureTextEntry={hasPassword}
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoFocus
+              textContentType={hasPassword ? 'password' : 'none'}
+              placeholder={hasPassword ? '' : user?.username}
+              placeholderTextColor={isDark ? DIM : '#9ca3af'}
+            />
+            {error ? <Text style={styles.error}>{error}</Text> : null}
+            <Pressable style={[styles.button, styles.deleteButton, { marginTop: 28 }, !a && { opacity: 0.4 }]} disabled={busy || !a}
+              onPress={() => Alert.alert('Delete your account?', 'Everything is gone for good.', [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Delete forever', style: 'destructive', onPress: () => run(
+                  () => authApi.deleteAccount(hasPassword ? { password: a } : { confirm: a }),
+                  () => { onClose(); logout(); }) },
+              ])}>
+              {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Delete forever</Text>}
+            </Pressable>
+          </>
         ) : (
           <>
           <Section title="ACCOUNT">
@@ -203,6 +234,7 @@ const SettingsScreen: React.FC<{ visible: boolean; onClose: () => void }> = ({ v
             />
           </Section>
           <Section title="">
+            <Item label="Delete account" danger onPress={() => start('delete')} />
             <Item label="Log out" danger onPress={() => Alert.alert('Log out?', '', [{ text: 'Cancel', style: 'cancel' }, { text: 'Log out', style: 'destructive', onPress: () => { onClose(); logout(); } }])} />
           </Section>
           </>
@@ -301,6 +333,9 @@ const styles = StyleSheet.create({
   button: { backgroundColor: ACCENT, borderRadius: 12, height: 48, alignItems: 'center', justifyContent: 'center', marginTop: 12 },
   buttonText: { color: '#fff', fontSize: 16, fontWeight: '800' },
   error: { color: '#f87171', fontSize: 14, marginTop: 10 },
+  deleteHead: { fontSize: 20, fontWeight: '800', marginTop: 8 },
+  deleteBody: { fontSize: 15, lineHeight: 21, marginTop: 8, marginBottom: 12 },
+  deleteButton: { backgroundColor: '#dc2626' },
 
   // WhatsApp-style theme dialog
   modalOverlay: {

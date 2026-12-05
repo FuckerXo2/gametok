@@ -2,7 +2,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SHOWCASE } from '../dev/showcase';
 
-export const API_URL = 'https://gametok-backend-267787411422.us-central1.run.app/api';
+export const API_URL = 'https://gametok-backend-267787411422.europe-west2.run.app/api';
 
 
 const CLIENT_ID_STORAGE_KEY = 'clientId';
@@ -202,8 +202,13 @@ export const auth = {
     return request('/auth/me');
   },
 
-  deleteAccount: async () => {
-    await request('/auth/delete-account', { method: 'DELETE' });
+  // what Settings needs: { username, email, emailVerified, hasPassword }
+  account: async (): Promise<{ username: string; email: string | null; emailVerified: boolean; hasPassword: boolean }> =>
+    request('/auth/account'),
+
+  // gone for good: proven with the password, or (Google accounts, no password) the username typed out
+  deleteAccount: async (proof: { password?: string; confirm?: string }) => {
+    await request('/auth/delete-account', { method: 'DELETE', body: JSON.stringify(proof) });
     await setToken(null);
   },
 };
