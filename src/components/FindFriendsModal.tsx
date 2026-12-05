@@ -86,7 +86,7 @@ export const FindFriendsModal: React.FC<FindFriendsModalProps> = ({
         const isAvailable = await Sharing.isAvailableAsync();
         if (isAvailable) {
             try {
-                await Sharing.shareAsync('https://gametok.com/invite', {
+                await Sharing.shareAsync('https://pixil.fun', {
                     dialogTitle: 'Invite friends to Pixil!',
                 });
             } catch (e) {

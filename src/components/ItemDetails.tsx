@@ -25,9 +25,9 @@ function viewUrl(item: AvatarItem, look: AvatarRecord) {
   return `${AVATAR_HOST}/item-view.html?v=${VIEW_V}&r=${encodeURIComponent(JSON.stringify({ record, show }))}`;
 }
 
-// (to gametok.co for now: the website has no item pages yet)
+// (to pixil.fun for now: the website has no item pages yet)
 export function shareItem(item: AvatarItem) {
-  Share.share({ message: `Check out ${item.name} on Pixil! https://gametok.co` }).catch(() => {});
+  Share.share({ message: `Check out ${item.name} on Pixil! https://pixil.fun` }).catch(() => {});
 }
 
 export const ItemDetails: React.FC<{

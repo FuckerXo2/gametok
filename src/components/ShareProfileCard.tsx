@@ -30,12 +30,12 @@ export const ShareProfileCard: React.FC<ShareProfileCardProps> = ({ visible, onC
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
 
-  const profileUrl = `https://games.gametok.co/u/${user?.username || 'user'}`;
+  const profileUrl = `https://pixil.fun/u/${user?.username || 'user'}`;
 
   const handleShare = async (platform?: string) => {
     try {
       await Share.share({
-        message: `Add me on Pixil! ${profileUrl}`,
+        message: `Add me on Pixil: @${user?.username || ''} ${profileUrl}`,
         url: profileUrl,
       });
     } catch (error) {

@@ -67,7 +67,7 @@ export const GameMenu: React.FC<{ gameId: string; gameName: string; landscape: b
   const show = () => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setConfirming(false); slide.setValue(0); setOpen(true); onOpenChange?.(true); };
   const resume = () => { onOpenChange?.(false); Animated.timing(slide, { toValue: 0, duration: 140, useNativeDriver: true }).start(() => setOpen(false)); };
   const invite = () => {
-    const url = `https://gametok.co/game/${encodeURIComponent(gameId)}`;
+    const url = `https://pixil.fun/game/${encodeURIComponent(gameId)}`;
     Share.share({ message: `Play ${gameName} with me on Pixil! ${url}` }).catch(() => {});
   };
 

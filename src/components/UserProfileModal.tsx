@@ -209,7 +209,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ visible, onC
     if (!activeUser) return;
     try {
       await Share.share({
-        message: `Check out @${activeUser.username} on Pixil: https://games.gametok.co/u/${activeUser.username}`,
+        message: `Check out @${activeUser.username} on Pixil: https://pixil.fun/u/${activeUser.username}`,
       });
     } catch (error) {
       console.log('Failed to share profile:', error);

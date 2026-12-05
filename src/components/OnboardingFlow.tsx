@@ -245,8 +245,8 @@ export const OnboardingFlow: React.FC<{ onComplete: () => void; isAuthLoading?: 
         <Button label="Create my account" on={pwOk} onPress={finish} />
         <Text style={styles.fine}>
           By continuing you agree to the{' '}
-          <Text style={styles.link} onPress={() => Linking.openURL('https://gametok.co/terms.html')}>Terms of Use</Text> and{' '}
-          <Text style={styles.link} onPress={() => Linking.openURL('https://gametok.co/privacy.html')}>Privacy Policy</Text>.
+          <Text style={styles.link} onPress={() => Linking.openURL('https://pixil.fun/terms.html')}>Terms of Use</Text> and{' '}
+          <Text style={styles.link} onPress={() => Linking.openURL('https://pixil.fun/privacy.html')}>Privacy Policy</Text>.
           If you are under 18, your parent or guardian permits you to create this account.
         </Text>
       </>}>

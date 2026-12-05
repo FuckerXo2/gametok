@@ -297,8 +297,8 @@ const HelpScreen: React.FC<{ visible: boolean; onClose: () => void }> = ({ visib
       <Item label="Contact us" value="info@gametok.co" onPress={() => Linking.openURL('mailto:info@gametok.co')} />
     </Section>
     <Section title="LEGAL">
-      <Item label="Terms of Use" onPress={() => Linking.openURL('https://gametok.co/terms.html')} />
-      <Item label="Privacy Policy" onPress={() => Linking.openURL('https://gametok.co/privacy.html')} />
+      <Item label="Terms of Use" onPress={() => Linking.openURL('https://pixil.fun/terms.html')} />
+      <Item label="Privacy Policy" onPress={() => Linking.openURL('https://pixil.fun/privacy.html')} />
     </Section>
   </Page>
 );
