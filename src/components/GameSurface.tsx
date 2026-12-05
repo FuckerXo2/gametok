@@ -321,7 +321,7 @@ true;
               : (acct?.prices?.[charAlias] !== undefined)
                 ? charAlias
                 : `${gameId}:${item}`;
-          const fallbackPrice = item === 'revive' ? 100 : (item === 'yujin' || item === 'bulk' ? 1200 : 800);
+          const fallbackPrice = item === 'revive' ? 100 : (['supremo', 'koku', 'vegar', 'thorn'].includes(item) ? 1200 : 800);
           const price = acct?.prices?.[targetId] ?? fallbackPrice;
           if (!acct?.signedIn || price === undefined) { done(false, 'Not for sale'); return; }
           if (item !== 'revive' && (acct.owned.includes(targetId) || acct.owned.includes(`${gameId}:${item}`) || acct.owned.includes(nrfcAlias) || acct.owned.includes(charAlias))) {
