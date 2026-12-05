@@ -7,8 +7,10 @@ export interface DeepLinkContextType {
   sharedGameId: string | null;
   /** the shared link's game params (squad=…&room=…), handed to the game's URL */
   sharedGameQuery: string | null;
+  /** opened from a friend's Join: their user id (the game puts you in their squad/room) */
+  sharedJoinFriend?: string | null;
   clearSharedGame: () => void;
-  openSharedGame: (gameId: string) => void;
+  openSharedGame: (gameId: string, joinFriend?: string) => void;
 }
 export const DeepLinkContext = createContext<DeepLinkContextType>({
   sharedGameId: null,

@@ -66,10 +66,15 @@ const MainApp = ({
   notifChatUserId = null,
   onNotifChatHandled,
   notifActivityNonce = 0,
+  sharedProfile = null,
+  onSharedProfileClose,
 }: {
   notifChatUserId?: string | null;
   onNotifChatHandled?: () => void;
   notifActivityNonce?: number;
+  /** a shared profile link's player (opens over the app, inside its navigation so Message / Join work) */
+  sharedProfile?: any;
+  onSharedProfileClose?: () => void;
 }) => {
   const [activeTab, setActiveTab] = useState<TabName>('home');   // open on Games (like Roblox's Home)
   const [pendingChatUserId, setPendingChatUserId] = useState<string | null>(null);
@@ -151,6 +156,7 @@ const MainApp = ({
       <AccountMenu onMyItems={() => { setActiveTab('profile'); DeviceEventEmitter.emit('gametok:my-items'); }} />
       {/* the one avatar stage, shown in the slot of the tab on screen */}
       <SharedStage />
+      <UserProfileModal visible={!!sharedProfile} onClose={() => onSharedProfileClose?.()} user={sharedProfile} />
     </NavigationContext.Provider>
     </PortalProvider>
   );
@@ -171,6 +177,7 @@ const AppContent = ({ onReady }: { onReady?: () => void }) => {
   const [showOnboarding, setShowOnboarding] = useState<boolean>(false);
   const [sharedGameId, setSharedGameId] = useState<string | null>(null);
   const [sharedGameQuery, setSharedGameQuery] = useState<string | null>(null);
+  const [sharedJoinFriend, setSharedJoinFriend] = useState<string | null>(null);
   // Notification deep-links handed down to MainApp (which owns tab state).
   const [pendingChatNotifUserId, setPendingChatNotifUserId] = useState<string | null>(null);
   const [activityNotifNonce, setActivityNotifNonce] = useState(0);
@@ -350,8 +357,8 @@ const AppContent = ({ onReady }: { onReady?: () => void }) => {
     }
   };
 
-  const clearSharedGame = () => { setSharedGameId(null); setSharedGameQuery(null); };
-  const openSharedGame = (gameId: string) => { setSharedGameQuery(null); setSharedGameId(gameId); };
+  const clearSharedGame = () => { setSharedGameId(null); setSharedGameQuery(null); setSharedJoinFriend(null); };
+  const openSharedGame = (gameId: string, joinFriend?: string) => { setSharedGameQuery(null); setSharedJoinFriend(joinFriend || null); setSharedGameId(gameId); };
 
   const handleOnboardingComplete = () => {
     AsyncStorage.setItem('hasSeenOnboarding', 'true');
@@ -396,15 +403,16 @@ const AppContent = ({ onReady }: { onReady?: () => void }) => {
       showLoginScreen: () => { setStartWithLogin(true); setShowAuth(true); },
       hideAuthScreen: () => setShowAuth(false)
     }}>
-      <DeepLinkContext.Provider value={{ sharedGameId, sharedGameQuery, clearSharedGame, openSharedGame }}>
+      <DeepLinkContext.Provider value={{ sharedGameId, sharedGameQuery, sharedJoinFriend, clearSharedGame, openSharedGame }}>
         <View style={{ flex: 1 }}>
           <MainApp
             notifChatUserId={pendingChatNotifUserId}
             onNotifChatHandled={() => setPendingChatNotifUserId(null)}
             notifActivityNonce={activityNotifNonce}
+            sharedProfile={sharedProfile}
+            onSharedProfileClose={() => setSharedProfile(null)}
           />
           {handoffId && <AppSignIn id={handoffId} onDone={() => setHandoffId(null)} />}
-          <UserProfileModal visible={!!sharedProfile} onClose={() => setSharedProfile(null)} user={sharedProfile} />
         </View>
       </DeepLinkContext.Provider>
     </AuthScreenContext.Provider>

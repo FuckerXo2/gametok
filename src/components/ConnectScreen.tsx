@@ -13,6 +13,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Alert,
+  Share,
 } from 'react-native';
 import { CustomImage as Image } from './CustomImage';
 import Animated, { FadeInUp, FadeInRight, useSharedValue, useAnimatedStyle, withSpring, withDelay } from 'react-native-reanimated';
@@ -27,7 +28,8 @@ import { useSocket } from '../context/SocketContext';
 import { useAuthScreen, useNavigation, useDeepLink } from '../context/NavigationContext';
 import { LoopsColors, SemanticColors } from '../constants/LoopsColors';
 import { FontStyles } from '../constants/LoopsFonts';
-import { users, messages as messagesApi, feed, stories as storiesApi, games as gamesApi } from '../services/api';
+import { users, messages as messagesApi, feed, stories as storiesApi, games as gamesApi, friends as friendsApi, type FriendPerson } from '../services/api';
+import { colorFor, ONLINE_GREEN } from '../theme/pixilColors';
 import { Avatar } from './Avatar';
 import { UserProfileModal } from './UserProfileModal';
 import { SlideRightModal } from './SlideRightModal';
@@ -1026,43 +1028,52 @@ const MessagesTab: React.FC<{
   );
 };
 
-// Play Together Tab
-interface FollowingUser {
-  id: string;
-  username: string;
-  displayName?: string;
-  avatar?: string;
-  verified?: boolean;
-}
-
-
 // ─────────────────────────────────────────────────────────────────────────────
-// V2 Connect screen — pixel-faithful to mockups
+// Friends tab (design: design/games-mocks/friends.html). Pixil has friends, not followers: a request is someone
+// adding you, accepting adds them back. Every player wears one of the Pixil star's colours (theme/pixilColors).
 // ─────────────────────────────────────────────────────────────────────────────
-
-type ConnectFilter = 'foryou';
 
 const CONNECT_PURPLE = '#47ab9a';
 const CONNECT_BG = '#000000';
 const CONNECT_TEXT_MUTED = '#9a9aa8';
+const FBG = '#0b0d10';
+const DIM = 'rgba(255,255,255,0.55)';
+
+// a player's headshot in their colour's ring (green dot when on, grey when off)
+const Ring: React.FC<{ person: { id: string; avatar?: string | null }; size: number; on?: boolean; off?: boolean; ring?: string }> =
+  ({ person, size, on, off, ring }) => (
+    <View style={{ width: size, height: size, borderRadius: size / 2, borderWidth: 3, borderColor: off ? '#3a3d44' : (ring || colorFor(person.id)), alignItems: 'center', justifyContent: 'center', backgroundColor: '#22252b' }}>
+      <View style={{ opacity: off ? 0.45 : 1 }}>
+        <Avatar uri={person.avatar} userId={person.id} size={size - 8} />
+      </View>
+      {on ? <View style={[fs.dot, { width: Math.max(12, size * 0.2), height: Math.max(12, size * 0.2), borderRadius: size * 0.1 + 1 }]} /> : null}
+    </View>
+  );
+
+const agoText = (iso?: string | null) => {
+  if (!iso) return 'Offline';
+  const m = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
+  if (m < 60) return `${Math.max(1, m)}m ago`;
+  if (m < 1440) return `${Math.floor(m / 60)}h ago`;
+  return `${Math.floor(m / 1440)}d ago`;
+};
 
 export const ConnectScreen: React.FC = () => {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const { user, isAuthenticated } = useAuth();
   const { showAuthScreen, showLoginScreen } = useAuthScreen();
-  const { presenceMap } = useSocket();
+  const { presenceMap, presenceGames } = useSocket();
   const { setActiveTab, activeTab, pendingChatUserId, setPendingChatUserId, activityRequestNonce } = useNavigation();
   const { openSharedGame } = useDeepLink();
 
-  const [unifiedTab, setUnifiedTab] = useState<'chats' | 'friends'>('chats');
-  const [filter, setFilter] = useState<ConnectFilter>('foryou');
-  const [following, setFollowing] = useState<any[]>([]);
-  const [recommended, setRecommended] = useState<any[]>([]);
-  const [trendingGames, setTrendingGames] = useState<any[]>([]);
+  const [data, setData] = useState<{ friends: FriendPerson[]; requests: FriendPerson[]; sent: FriendPerson[]; onPixil: FriendPerson[] } | null>(null);
+  const [gameInfo, setGameInfo] = useState<Record<string, { name: string; thumbnail?: string | null }>>({});
   const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [storyUsers, setStoryUsers] = useState<any[]>([]);
+  const [added, setAdded] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState<Set<string>>(new Set());
   const [refreshing, setRefreshing] = useState(false);
+  const [sheet, setSheet] = useState<null | 'requests' | 'friends' | 'onPixil'>(null);
   const [showInbox, setShowInbox] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
   const [inboxMode, setInboxMode] = useState<InboxMode>('messages');
@@ -1072,655 +1083,408 @@ export const ConnectScreen: React.FC = () => {
   const [searchResults, setSearchResults] = useState<UserItem[]>([]);
   const [searching, setSearching] = useState(false);
 
-  const loadConnectData = useCallback(async () => {
+  const load = useCallback(async () => {
     if (!user?.id) return;
-    try {
-      const [followingRes, recommendedRes, trendingRes, convRes, storiesRes] = await Promise.allSettled([
-        users.following(user.id),
-        users.recommended(),
-        gamesApi.list(24, 0, { sort: 'trending' }).catch(() => ({ games: [] })),
-        messagesApi.getConversations().catch(() => ({ conversations: [] })),
-        storiesApi.list().catch(() => ({ stories: [] })),
-      ]);
-
-      if (followingRes.status === 'fulfilled') {
-        setFollowing(followingRes.value?.users || followingRes.value?.following || []);
-      }
-      if (recommendedRes.status === 'fulfilled') {
-        setRecommended(recommendedRes.value?.users || []);
-      }
-      if (trendingRes.status === 'fulfilled') {
-        setTrendingGames(trendingRes.value?.games || []);
-      }
-      if (convRes.status === 'fulfilled') {
-        setConversations(Array.isArray(convRes.value?.conversations) ? convRes.value.conversations : []);
-      }
-      if (storiesRes.status === 'fulfilled') {
-        setStoryUsers(Array.isArray(storiesRes.value?.stories) ? storiesRes.value.stories : []);
-      }
-    } catch (err) {
-      console.log('[Connect] load failed', err);
-    }
+    const [f, c] = await Promise.allSettled([friendsApi.list(), messagesApi.getConversations()]);
+    if (f.status === 'fulfilled' && f.value) setData(f.value);
+    else setData((d) => d ?? { friends: [], requests: [], sent: [], onPixil: [] });   // (offline: the empty screen, not a spinner)
+    if (c.status === 'fulfilled') setConversations(Array.isArray(c.value?.conversations) ? c.value.conversations : []);
   }, [user?.id]);
 
+  // the games' names and pictures (for "In No Rules FC" and the Join card)
   useEffect(() => {
-    loadConnectData();
-  }, [loadConnectData]);
+    gamesApi.list(60, 0).then((r: any) => {
+      const map: Record<string, { name: string; thumbnail?: string | null }> = {};
+      for (const g of r?.games || []) map[g.id] = { name: g.name || g.title || g.id, thumbnail: resolveGameThumbnail(g.thumbnail, g.id, g) };
+      setGameInfo(map);
+    }).catch(() => {});
+  }, []);
 
-  // Refresh when the user opens the Connect tab so DMs / stories / friends
-  // aren't stale (the screen stays mounted, so it otherwise only loads once).
-  useEffect(() => {
-    if (activeTab === 'connect') loadConnectData();
-  }, [activeTab, loadConnectData]);
+  useEffect(() => { load(); }, [load]);
+  // the tab stays mounted: refresh each time it's opened
+  useEffect(() => { if (activeTab === 'connect') load(); }, [activeTab, load]);
 
-  // Deep-link from a message notification: open the inbox straight into the
-  // sender's DM. Prefer an already-loaded conversation; otherwise resolve it
-  // by userId (the endpoint creates the conversation if it doesn't exist yet).
+  // Deep link from a message notification (or a profile's Message): open that chat
   useEffect(() => {
     if (!pendingChatUserId) return;
     let cancelled = false;
     (async () => {
       try {
         const existing = conversations.find((c) => c.user.id === pendingChatUserId);
-        if (existing) {
-          setInboxMode('messages');
-          setInboxInitialChat(existing);
-          setShowInbox(true);
-          return;
-        }
-        const data = await messagesApi.getConversation(pendingChatUserId);
+        if (existing) { setInboxMode('messages'); setInboxInitialChat(existing); setShowInbox(true); return; }
+        const res = await messagesApi.getConversation(pendingChatUserId);
         if (cancelled) return;
-        const conv = data?.conversation;
+        const conv = res?.conversation;
         if (conv?.id) {
           setInboxMode('messages');
           setInboxInitialChat({
             id: conv.id,
-            user: {
-              id: conv.user?.id ?? pendingChatUserId,
-              username: conv.user?.username ?? '',
-              displayName: conv.user?.display_name ?? conv.user?.displayName,
-              avatar: conv.user?.avatar,
-            },
+            user: { id: conv.user?.id ?? pendingChatUserId, username: conv.user?.username ?? '', displayName: conv.user?.display_name ?? conv.user?.displayName, avatar: conv.user?.avatar },
             streak: conv.streak ?? 0,
-          });
+          } as Conversation);
           setShowInbox(true);
         }
       } catch (e) {
-        console.log('[Connect] deep-link chat open failed', e);
+        console.log('[Friends] open chat failed', e);
       } finally {
         if (!cancelled) setPendingChatUserId(null);
       }
     })();
-    return () => {
-      cancelled = true;
-    };
+    return () => { cancelled = true; };
   }, [pendingChatUserId]);
 
-  // Deep-link from a follow / social notification: open the Activity feed.
+  // Deep link from a social notification: the friend requests
   useEffect(() => {
     if (!activityRequestNonce) return;
-    setInboxMode('activity');
-    setInboxInitialChat(null);
-    setShowInbox(true);
+    setSheet('requests');
   }, [activityRequestNonce]);
 
   useEffect(() => {
     const query = searchQuery.trim();
-    if (query.length < 2) {
-      setSearchResults([]);
-      setSearching(false);
-      return;
-    }
-
+    if (query.length < 2) { setSearchResults([]); setSearching(false); return; }
     let cancelled = false;
     setSearching(true);
-    const timeout = setTimeout(async () => {
+    const t = setTimeout(async () => {
       try {
-        const data = await users.search(query);
-        if (!cancelled) {
-          setSearchResults(Array.isArray(data?.users) ? data.users : []);
-        }
+        const res = await users.search(query);
+        if (!cancelled) setSearchResults(Array.isArray(res?.users) ? res.users.filter((u: any) => u.id !== user?.id) : []);
       } catch {
-        if (!cancelled) {
-          setSearchResults([]);
-        }
+        if (!cancelled) setSearchResults([]);
       } finally {
-        if (!cancelled) {
-          setSearching(false);
-        }
+        if (!cancelled) setSearching(false);
       }
     }, 250);
-
-    return () => {
-      cancelled = true;
-      clearTimeout(timeout);
-    };
+    return () => { cancelled = true; clearTimeout(t); };
   }, [searchQuery]);
 
-  const handleRefresh = async () => {
-    setRefreshing(true);
-    await loadConnectData();
-    setRefreshing(false);
+  const handleRefresh = async () => { setRefreshing(true); await load(); setRefreshing(false); };
+
+  // live status: this phone's presence socket first, then what the server knew
+  const live = useCallback((p: FriendPerson) => {
+    const status = presenceMap.get(p.id) || p.status || 'offline';
+    const gameId = status === 'in-game' ? (presenceGames.get(p.id) || p.gameId || null) : null;
+    return { status, gameId, on: status !== 'offline' };
+  }, [presenceMap, presenceGames]);
+
+  const friendsList = useMemo(() => {
+    const list = (data?.friends || []).map((f) => ({ ...f, ...live(f) }));
+    const rank = (f: any) => (f.status === 'in-game' ? 0 : f.on ? 1 : 2);
+    return list.sort((a, b) => rank(a) - rank(b) || new Date(b.lastSeen || 0).getTime() - new Date(a.lastSeen || 0).getTime());
+  }, [data, live]);
+  const onlineCount = friendsList.filter((f) => f.on).length;
+  const playing = friendsList.find((f) => f.gameId && gameInfo[f.gameId]);
+  const onPixil = (data?.onPixil || []).map((p) => ({ ...p, ...live({ ...p, status: p.status || 'online' }) }));
+  const requests = data?.requests || [];
+  const gameName = (id?: string | null) => (id ? gameInfo[id]?.name || null : null);
+
+  const join = (gameId: string, friendId: string) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    setSheet(null);
+    setActiveTab('home');
+    openSharedGame(gameId, friendId);
+  };
+  const openProfile = (p: { id: string; username?: string; displayName?: string; avatar?: string | null }) => {
+    setSheet(null);
+    setSelectedProfileUser({ id: p.id, username: p.username, displayName: p.displayName, avatar: p.avatar });
+  };
+  const openChat = (c: Conversation) => { setInboxMode('messages'); setInboxInitialChat(c); setShowInbox(true); };
+  const mark = (id: string, on: boolean) => setBusy((s) => { const n = new Set(s); on ? n.add(id) : n.delete(id); return n; });
+
+  const addFriend = async (id: string) => {
+    if (added.has(id) || busy.has(id)) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    mark(id, true);
+    try { await friendsApi.add(id); setAdded((s) => new Set(s).add(id)); }
+    catch { Alert.alert("Couldn't send the request", 'Check your connection and try again.'); }
+    finally { mark(id, false); }
+  };
+  const answer = async (id: string, accept: boolean) => {
+    mark(id, true);
+    try {
+      if (accept) await friendsApi.accept(id); else await friendsApi.decline(id);
+      await load();
+    } catch { Alert.alert('Something went wrong', 'Try again in a moment.'); }
+    finally { mark(id, false); }
+  };
+  const invite = async () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    const url = await friendsApi.inviteLink();
+    Share.share({ message: `Play with me on Pixil! ${url}` }).catch(() => {});
   };
 
-  // Auth gate
+  // Signed out
   if (!isAuthenticated) {
     return (
-      <View style={[connectV3Styles.root, { paddingTop: insets.top }]}>
-        <View style={[connectV3Styles.topBar, { paddingTop: 0 }]}>
-          <View style={connectV3Styles.topIconBtn} />
-          <Text style={connectV3Styles.topTitle}>Pixil</Text>
-          <View style={connectV3Styles.topIconBtn} />
-        </View>
-        <View style={StyleSheet.absoluteFill}>
-          <BlurView intensity={80} tint="dark" style={StyleSheet.absoluteFill} />
-          <View style={styles.authGate}>
-            <Ionicons name="people" size={64} color="rgba(255,255,255,0.3)" />
-            <Text style={styles.authTitle}>Join the community</Text>
-            <Text style={styles.authSubtitle}>Play together and chat with friends</Text>
-            <TouchableOpacity style={styles.authBtn} onPress={showAuthScreen}>
-              <LinearGradient colors={[CONNECT_PURPLE, '#2f8a7a']} style={styles.authBtnGradient}>
-                <Text style={styles.authBtnText}>Sign Up</Text>
-              </LinearGradient>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={showLoginScreen}>
-              <Text style={styles.authLogin}>Already have an account? Log in</Text>
-            </TouchableOpacity>
-          </View>
+      <View style={[fs.root, { paddingTop: insets.top }]}>
+        <View style={fs.top}><Text style={fs.h1}>Friends</Text></View>
+        <View style={styles.authGate}>
+          <Ionicons name="people" size={64} color="rgba(255,255,255,0.3)" />
+          <Text style={styles.authTitle}>Games are better with friends</Text>
+          <Text style={styles.authSubtitle}>Make an account to add friends and join their games</Text>
+          <Pressable style={[fs.btn, fs.white, { alignSelf: 'stretch', marginHorizontal: 32, marginTop: 8 }]} onPress={showAuthScreen}>
+            <Text style={fs.whiteText}>Sign up</Text>
+          </Pressable>
+          <TouchableOpacity onPress={showLoginScreen}>
+            <Text style={styles.authLogin}>Already have an account? Log in</Text>
+          </TouchableOpacity>
         </View>
       </View>
     );
   }
 
-  // Build segments for filter tabs
-  const allOnline = following.filter((f) => {
-    const s = presenceMap.get(f.id);
-    return s === 'online' || s === 'in-game';
-  });
-  const liveFriend = following.find((f) => presenceMap.get(f.id) === 'in-game');
-  const peopleForStories = following.length > 0 ? following : recommended;
+  const personRow = (p: any, right: React.ReactNode, sub?: React.ReactNode) => (
+    <Pressable key={p.id} style={fs.row} onPress={() => openProfile(p)}>
+      <Ring person={p} size={52} on={p.on} off={p.on === false} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={fs.nm} numberOfLines={1}>{p.displayName || p.username}</Text>
+        {sub ?? null}
+      </View>
+      {right}
+    </Pressable>
+  );
+  const statusLine = (p: any) => {
+    const g = gameName(p.gameId);
+    if (g) return <Text style={fs.sub} numberOfLines={1}>In <Text style={{ color: colorFor(p.id), fontWeight: '800' }}>{g}</Text></Text>;
+    if (p.on) return <Text style={fs.sub}>Online</Text>;
+    return <Text style={fs.sub}>{agoText(p.lastSeen)}</Text>;
+  };
+  const addChip = (p: any) => (
+    <Pressable onPress={() => addFriend(p.id)} hitSlop={6} style={[fs.chip, added.has(p.id) && fs.chipGhost]}>
+      {busy.has(p.id) ? <ActivityIndicator size="small" color="#0b0d10" /> : <Text style={[fs.chipText, added.has(p.id) && { color: '#fff' }]}>{added.has(p.id) ? 'Sent' : 'Add'}</Text>}
+    </Pressable>
+  );
+
+  const noFriends = data !== null && friendsList.length === 0;
 
   return (
-    <View style={connectV3Styles.root}>
+    <View style={[fs.root, { paddingTop: insets.top }]}>
+      <View style={fs.top}>
+        <Text style={fs.h1}>Friends</Text>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <Pressable style={fs.round} onPress={() => setShowSearch(true)} hitSlop={4}><Ionicons name="search" size={21} color="#fff" /></Pressable>
+          <Pressable style={fs.round} onPress={invite} hitSlop={4}><Ionicons name="person-add-outline" size={20} color="#fff" /></Pressable>
+        </View>
+      </View>
+
       <ScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={{ paddingBottom: 110 }}
+        contentContainerStyle={{ paddingBottom: 120 }}
         showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#fff" />
-        }
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#fff" />}
       >
-        {/* Top bar */}
-        <View style={[connectV3Styles.topBar, { paddingTop: insets.top + 8 }]}>
-          <Pressable
-            style={connectV3Styles.topAvatarWrap}
-            onPress={() => setActiveTab('profile')}
-            hitSlop={6}
-          >
-            <Avatar uri={user?.avatar} userId={user?.id} size={32} />
+        {data === null ? <ActivityIndicator style={{ marginTop: 60 }} color="#fff" /> : null}
+
+        {/* friend requests */}
+        {requests.length ? (
+          <Pressable style={fs.req} onPress={() => setSheet('requests')}>
+            <View style={{ flexDirection: 'row' }}>
+              {requests.slice(0, 3).map((p, i) => (
+                <View key={p.id} style={{ marginLeft: i ? -8 : 0 }}><Ring person={p} size={36} /></View>
+              ))}
+            </View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={fs.nm}>Friend requests</Text>
+              <Text style={fs.sub} numberOfLines={1}>
+                {requests[0].displayName || requests[0].username}{requests.length > 1 ? ` and ${requests.length - 1} more` : ' wants to be friends'}
+              </Text>
+            </View>
+            <View style={fs.badge}><Text style={fs.badgeText}>{requests.length}</Text></View>
+            <Ionicons name="chevron-forward" size={18} color={DIM} />
           </Pressable>
-          <Text style={connectV3Styles.topTitle}>Pixil</Text>
-          <Pressable
-            style={connectV3Styles.topIconBtn}
-            onPress={() => {
-              setInboxMode('messages');
-              setInboxInitialChat(null);
-              setShowInbox(true);
-            }}
-            hitSlop={6}
-          >
-            <Ionicons name="chatbubbles-outline" size={20} color="#fff" />
-            {conversations.some((c) => c.lastMessage?.isUnread) ? (
-              <View style={connectV3Styles.bellDot} />
+        ) : null}
+
+        {/* nobody yet */}
+        {noFriends ? (
+          <View style={fs.hero}>
+            <LinearGradient colors={['rgba(255,140,40,0.42)', 'rgba(255,140,40,0)']} start={{ x: 0, y: 0 }} end={{ x: 0.7, y: 0.8 }} style={StyleSheet.absoluteFill} />
+            <LinearGradient colors={['rgba(47,120,255,0)', 'rgba(47,120,255,0.5)']} start={{ x: 0.3, y: 0.9 }} end={{ x: 1, y: 0.1 }} style={StyleSheet.absoluteFill} />
+            {onPixil.length ? (
+              <View style={{ flexDirection: 'row', gap: 4, marginBottom: 14 }}>
+                {onPixil.slice(0, 3).map((p) => <Ring key={p.id} person={p} size={46} />)}
+              </View>
             ) : null}
-          </Pressable>
-        </View>
-
-        {/* Sub-tabs: Chats & Friends */}
-        <View style={connectV3Styles.unifiedSegmentWrap}>
-          <Pressable
-            style={[
-              connectV3Styles.unifiedSegmentBtn,
-              unifiedTab === 'chats' && connectV3Styles.unifiedSegmentBtnActive,
-            ]}
-            onPress={() => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              setUnifiedTab('chats');
-            }}
-          >
-            <Text
-              style={[
-                connectV3Styles.unifiedSegmentText,
-                unifiedTab === 'chats' && connectV3Styles.unifiedSegmentTextActive,
-              ]}
-            >
-              Chats ({conversations.length})
-            </Text>
-          </Pressable>
-          <Pressable
-            style={[
-              connectV3Styles.unifiedSegmentBtn,
-              unifiedTab === 'friends' && connectV3Styles.unifiedSegmentBtnActive,
-            ]}
-            onPress={() => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              setUnifiedTab('friends');
-            }}
-          >
-            <Text
-              style={[
-                connectV3Styles.unifiedSegmentText,
-                unifiedTab === 'friends' && connectV3Styles.unifiedSegmentTextActive,
-              ]}
-            >
-              Friends ({following.length})
-            </Text>
-          </Pressable>
-        </View>
-
-        <Animated.View entering={FadeInRight.delay(50).springify().damping(18)}>
-          <TouchableOpacity
-            style={[styles.searchBar, { backgroundColor: colors.surface }]}
-            onPress={() => setShowSearch(true)}
-          >
-            <Ionicons name="search" size={18} color={colors.textSecondary} />
-            <Text style={[styles.searchPlaceholder, { color: colors.textSecondary }]}>Search people and chats</Text>
-          </TouchableOpacity>
-        </Animated.View>
-
-        {/* Stories row */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={connectV3Styles.storiesScroll}
-        >
-          {peopleForStories.slice(0, 12).map((u) => {
-            const status = presenceMap.get(u.id);
-            const statusLabel =
-              status === 'in-game' ? 'In a game' : status === 'online' ? 'Online' : null;
-            return (
-              <Pressable
-                key={u.id}
-                style={connectV3Styles.storyCol}
-                onPress={() => setSelectedProfileUser(u)}
-              >
-                <View style={connectV3Styles.storyRing}>
-                  <View style={connectV3Styles.storyAvatarFrame}>
-                    <Avatar uri={u.avatar} userId={u.id} size={56} />
-                  </View>
-                  {(status === 'online' || status === 'in-game') ? (
-                    <View
-                      style={[
-                        connectV3Styles.storyDot,
-                        status === 'in-game' && { backgroundColor: CONNECT_PURPLE },
-                      ]}
-                    />
-                  ) : null}
-                </View>
-                <Text style={connectV3Styles.storyName} numberOfLines={1}>
-                  {u.displayName || u.username}
-                </Text>
-                <Text style={connectV3Styles.storyStatus} numberOfLines={1}>
-                  {statusLabel || ''}
-                </Text>
-              </Pressable>
-            );
-          })}
-
-          {allOnline.length > 12 ? (
-            <View style={connectV3Styles.storyCol}>
-              <View style={[connectV3Styles.storyAddRing, { backgroundColor: 'rgba(255,255,255,0.06)', borderStyle: 'solid', borderColor: 'rgba(255,255,255,0.15)' }]}>
-                <Text style={connectV3Styles.storyMoreText}>+{allOnline.length - 12}</Text>
-              </View>
-              <Text style={connectV3Styles.storyName} numberOfLines={1}>+{allOnline.length - 12}</Text>
-              <Text style={connectV3Styles.storyStatus}>Online</Text>
-            </View>
-          ) : null}
-        </ScrollView>
-
-        {/* LIVE NOW big card */}
-        {liveFriend && trendingGames[0] ? (
-          <Pressable
-            style={connectV3Styles.liveCard}
-            onPress={() => {
-              if (trendingGames[0]) {
-                openSharedGame(trendingGames[0].id);
-                setActiveTab('home');
-              }
-            }}
-          >
-            <Image
-              source={{
-                uri: resolveSharedGameThumbnail(trendingGames[0]?.thumbnail, trendingGames[0]?.id) || '',
-              }}
-              style={StyleSheet.absoluteFill}
-              resizeMode="cover"
-            />
-            <LinearGradient
-              colors={['rgba(0,0,0,0.05)', 'rgba(0,0,0,0.55)', 'rgba(0,0,0,0.92)']}
-              locations={[0, 0.5, 1]}
-              style={StyleSheet.absoluteFill}
-            />
-            <View style={connectV3Styles.liveBadgeWrap}>
-              <View style={connectV3Styles.liveBadge}>
-                <View style={connectV3Styles.liveBadgeDot} />
-                <Text style={connectV3Styles.liveBadgeText}>LIVE NOW</Text>
-              </View>
-            </View>
-            <View style={connectV3Styles.liveBody}>
-              <Text style={connectV3Styles.liveTitle} numberOfLines={1}>
-                {trendingGames[0]?.name || liveFriend.displayName || liveFriend.username}
-              </Text>
-              <Text style={connectV3Styles.liveSubtitle}>Custom Room</Text>
-              <View style={connectV3Styles.liveBottomRow}>
-                <View style={connectV3Styles.liveAvatarStack}>
-                  {[liveFriend, ...allOnline.filter((o) => o.id !== liveFriend.id)].slice(0, 3).map((u, i) => (
-                    <View
-                      key={u.id}
-                      style={[connectV3Styles.liveStackAvatar, { marginLeft: i === 0 ? 0 : -10 }]}
-                    >
-                      <Avatar uri={u.avatar} userId={u.id} size={24} />
-                    </View>
-                  ))}
-                </View>
-                <View style={{ flex: 1 }} />
-                <Pressable
-                  style={connectV3Styles.joinBtn}
-                  onPress={() => {
-                    if (trendingGames[0]) {
-                      openSharedGame(trendingGames[0].id);
-                      setActiveTab('home');
-                    }
-                  }}
-                >
-                  <Text style={connectV3Styles.joinBtnText}>Join</Text>
-                </Pressable>
-                <View style={connectV3Styles.liveCapacity}>
-                  <Ionicons name="people" size={11} color="#fff" />
-                  <Text style={connectV3Styles.liveCapacityText}>
-                    {Math.min(allOnline.length + 1, 8)}/8
-                  </Text>
-                </View>
-              </View>
-            </View>
-          </Pressable>
-        ) : (
-          <View style={connectV3Styles.liveCardEmpty}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <View style={connectV3Styles.liveCardEmptyDot} />
-              <Text style={connectV3Styles.liveCardEmptyTitle}>
-                {allOnline.length > 0
-                  ? `${allOnline.length} ${allOnline.length === 1 ? 'friend is' : 'friends are'} online`
-                  : 'No friends online right now'}
-              </Text>
-            </View>
-            <Text style={connectV3Styles.liveCardEmptyBody}>
-              A LIVE banner will appear here when someone you follow is in-game.
-            </Text>
+            <Text style={fs.heroTitle}>Games are better{'\n'}with friends</Text>
+            <Text style={fs.heroBody}>Add your friends and you'll see who's on, what they're playing, and join them in one tap.</Text>
+            <Pressable style={[fs.btn, fs.white]} onPress={invite}>
+              <Ionicons name="share-outline" size={20} color="#0b0d10" /><Text style={fs.whiteText}>Invite friends</Text>
+            </Pressable>
+            <Pressable style={[fs.btn, fs.ghost, { marginTop: 10 }]} onPress={() => setShowSearch(true)}>
+              <Ionicons name="at" size={19} color="#fff" /><Text style={fs.ghostText}>Find by username</Text>
+            </Pressable>
           </View>
-        )}
+        ) : null}
 
-
-
-        {unifiedTab === 'chats' ? (
-          /* Direct Messages list */
-          <View style={connectV3Styles.section}>
-            <View style={connectV3Styles.sectionHeader}>
-              <Text style={connectV3Styles.sectionTitle}>Direct Messages</Text>
-            </View>
-            {conversations.length === 0 ? (
-              <View style={connectV3Styles.convoEmpty}>
-                <Ionicons name="chatbubble-outline" size={18} color={CONNECT_TEXT_MUTED} />
-                <Text style={connectV3Styles.convoEmptyText}>No conversations yet.</Text>
-              </View>
-            ) : (
-              conversations.map((c) => {
-                const last = c.lastMessage;
-                const time = last ? formatRelativeTime(last.createdAt) : '';
-                const unreadCount = last?.isUnread && !last?.isFromMe ? 1 : 0;
-                const status = presenceMap.get(c.user.id);
+        {/* friends, online first */}
+        {friendsList.length ? (
+          <>
+            <Pressable style={fs.h3} onPress={() => setSheet('friends')}>
+              <Text style={fs.h3Text}>Online · {onlineCount}</Text>
+              <Text style={fs.h3Link}>All friends ({friendsList.length})</Text>
+            </Pressable>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 14 }}>
+              {friendsList.slice(0, 20).map((f) => {
+                const g = gameName(f.gameId);
                 return (
-                  <Pressable
-                    key={c.id}
-                    style={connectV3Styles.convoRow}
-                    onPress={() => {
-                      setInboxMode('messages');
-                      setInboxInitialChat(c);
-                      setShowInbox(true);
-                    }}
-                  >
-                    <View style={connectV3Styles.convoAvatarWrap}>
-                      <Avatar uri={c.user.avatar} userId={c.user.id} size={46} />
-                      {(status === 'online' || status === 'in-game') ? (
-                        <View
-                          style={[
-                            connectV3Styles.convoStatus,
-                            status === 'in-game' && { backgroundColor: CONNECT_PURPLE },
-                          ]}
-                        />
-                      ) : null}
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={connectV3Styles.convoName} numberOfLines={1}>
-                        {c.user.displayName || c.user.username}
-                      </Text>
-                      <Text style={connectV3Styles.convoLast} numberOfLines={1}>
-                        {last?.gameShare
-                          ? `🎮 Shared ${last.gameShare.name}`
-                          : last?.text
-                          ? last.text
-                          : status === 'in-game'
-                          ? '🎮 Playing right now'
-                          : status === 'online'
-                          ? '🟢 Online now'
-                          : 'Tap to message'}
-                      </Text>
-                    </View>
-                    <View style={connectV3Styles.convoMeta}>
-                      <Text style={connectV3Styles.convoTime}>{time}</Text>
-                      {unreadCount > 0 ? (
-                        <View style={connectV3Styles.convoBadge}>
-                          <Text style={connectV3Styles.convoBadgeText}>{unreadCount}</Text>
-                        </View>
-                      ) : null}
-                    </View>
+                  <Pressable key={f.id} style={fs.f} onPress={() => openProfile(f)}>
+                    <Ring person={f} size={70} on={f.on} off={!f.on} />
+                    <Text style={[fs.fName, !f.on && { color: DIM }]} numberOfLines={1}>{f.displayName || f.username}</Text>
+                    <Text style={[fs.fGame, g ? { color: colorFor(f.id) } : fs.fGameDim]} numberOfLines={1}>
+                      {g || (f.on ? 'Online' : agoText(f.lastSeen))}
+                    </Text>
                   </Pressable>
                 );
-              })
-            )}
-          </View>
-        ) : (
-          /* Friends List tab */
-          <View style={connectV3Styles.section}>
-            <View style={connectV3Styles.sectionHeader}>
-              <Text style={connectV3Styles.sectionTitle}>
-                {following.length > 0 ? `Friends (${following.length})` : 'Suggested Creators'}
-              </Text>
+              })}
+            </ScrollView>
+          </>
+        ) : null}
+
+        {/* a friend in a game: join them */}
+        {playing ? (
+          <Pressable style={fs.live} onPress={() => join(playing.gameId!, playing.id)}>
+            {gameInfo[playing.gameId!]?.thumbnail ? <Image source={{ uri: gameInfo[playing.gameId!]!.thumbnail! }} style={fs.liveBg} /> : null}
+            <View style={fs.liveShade} />
+            <Ring person={playing} size={42} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={fs.nm} numberOfLines={1}>{playing.displayName || playing.username} is playing</Text>
+              <Text style={[fs.sub, { color: 'rgba(255,255,255,0.8)' }]} numberOfLines={1}>{gameName(playing.gameId)}</Text>
             </View>
-            {(following.length > 0 ? following : recommended).map((u) => {
-              const status = presenceMap.get(u.id);
+            <View style={fs.chip}><Text style={fs.chipText}>Join</Text></View>
+          </Pressable>
+        ) : null}
+
+        {/* chats */}
+        {conversations.length ? (
+          <>
+            <View style={fs.h3}><Text style={fs.h3Text}>Chats</Text></View>
+            {conversations.slice(0, 30).map((c) => {
+              const on = !!presenceMap.get(c.user.id) && presenceMap.get(c.user.id) !== 'offline';
+              const unread = !!c.lastMessage?.isUnread || (c as any).unreadCount > 0;
+              const last = c.lastMessage;
+              const preview = last ? `${last.isFromMe ? 'You: ' : ''}${(last as any).gameShare ? '🎮 Sent a game' : last.text || ''}` : 'Say hi';
               return (
-                <Pressable
-                  key={u.id}
-                  style={connectV3Styles.convoRow}
-                  onPress={() => {
-                    setSelectedProfileUser(u);
-                  }}
-                >
-                  <View style={connectV3Styles.convoAvatarWrap}>
-                    <Avatar uri={u.avatar} userId={u.id} size={46} />
-                    {(status === 'online' || status === 'in-game') ? (
-                      <View
-                        style={[
-                          connectV3Styles.convoStatus,
-                          status === 'in-game' && { backgroundColor: CONNECT_PURPLE },
-                        ]}
-                      />
-                    ) : null}
+                <Pressable key={c.id} style={fs.row} onPress={() => openChat(c)}>
+                  <Ring person={c.user} size={52} on={on} />
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={fs.nm} numberOfLines={1}>{c.user.displayName || c.user.username}</Text>
+                    <Text style={[fs.sub, unread && { color: '#fff', fontWeight: '700' }]} numberOfLines={1}>{preview}</Text>
                   </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={connectV3Styles.convoName} numberOfLines={1}>
-                      {u.displayName || u.username}
-                    </Text>
-                    <Text style={connectV3Styles.convoLast} numberOfLines={1}>
-                      {status === 'in-game'
-                        ? '🎮 Playing right now'
-                        : status === 'online'
-                        ? '🟢 Online now'
-                        : `@${u.username}`}
-                    </Text>
+                  <View style={{ alignItems: 'flex-end', gap: 6 }}>
+                    {last?.createdAt ? <Text style={fs.time}>{formatRelativeTime(last.createdAt)}</Text> : null}
+                    {unread ? <View style={[fs.unread, { backgroundColor: colorFor(c.user.id) }]} /> : null}
                   </View>
-                  <Pressable
-                    style={{
-                      paddingHorizontal: 14,
-                      paddingVertical: 7,
-                      borderRadius: 16,
-                      backgroundColor: 'rgba(255,255,255,0.1)',
-                    }}
-                    onPress={() => {
-                      const existing = conversations.find((c) => c.user.id === u.id);
-                      setInboxMode('messages');
-                      setInboxInitialChat(
-                        existing || {
-                          id: u.id,
-                          user: {
-                            id: u.id,
-                            username: u.username,
-                            displayName: u.displayName || u.username,
-                            avatar: u.avatar,
-                          },
-                          streak: 0,
-                        }
-                      );
-                      setShowInbox(true);
-                    }}
-                  >
-                    <Ionicons name="chatbubble-ellipses" size={16} color="#fff" />
-                  </Pressable>
                 </Pressable>
               );
             })}
-          </View>
-        )}
+          </>
+        ) : null}
+
+        {/* other players on now */}
+        {onPixil.length ? (
+          <>
+            <Pressable style={fs.h3} onPress={() => setSheet('onPixil')}>
+              <Text style={fs.h3Text}>Playing on Pixil now</Text>
+              {onPixil.length > 5 ? <Text style={fs.h3Link}>See all</Text> : null}
+            </Pressable>
+            {onPixil.slice(0, 5).map((p) => personRow(p, addChip(p), statusLine(p)))}
+          </>
+        ) : null}
       </ScrollView>
 
-      {/* User profile modal */}
+      {/* friend requests / all friends / everyone on now */}
+      <SlideRightModal visible={!!sheet} onClose={() => setSheet(null)}>
+        <View style={[fs.root, { paddingTop: insets.top }]}>
+          <View style={fs.sheetTop}>
+            <Pressable style={fs.round} onPress={() => setSheet(null)} hitSlop={6}><Ionicons name="chevron-back" size={22} color="#fff" /></Pressable>
+            <Text style={fs.sheetTitle}>{sheet === 'requests' ? 'Friend requests' : sheet === 'friends' ? `Friends (${friendsList.length})` : 'Playing on Pixil now'}</Text>
+            <View style={{ width: 42 }} />
+          </View>
+          <ScrollView contentContainerStyle={{ paddingBottom: 60 }}>
+            {sheet === 'requests' ? (
+              requests.length ? requests.map((p) => personRow(p, (
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <Pressable style={fs.chip} onPress={() => answer(p.id, true)} disabled={busy.has(p.id)}>
+                    {busy.has(p.id) ? <ActivityIndicator size="small" color="#0b0d10" /> : <Text style={fs.chipText}>Accept</Text>}
+                  </Pressable>
+                  <Pressable style={[fs.chip, fs.chipGhost, { paddingHorizontal: 11 }]} onPress={() => answer(p.id, false)} disabled={busy.has(p.id)}>
+                    <Ionicons name="close" size={17} color="#fff" />
+                  </Pressable>
+                </View>
+              ), <Text style={fs.sub}>@{p.username}</Text>)) : <Text style={fs.empty}>No friend requests right now.</Text>
+            ) : null}
+            {sheet === 'friends' ? (
+              <>
+                {friendsList.map((f) => personRow(f, f.gameId && gameName(f.gameId) ? (
+                  <Pressable style={fs.chip} onPress={() => join(f.gameId!, f.id)}><Text style={fs.chipText}>Join</Text></Pressable>
+                ) : (
+                  <Pressable style={[fs.chip, fs.chipGhost]} onPress={() => { setSheet(null); setPendingChatUserId(f.id); }}>
+                    <Ionicons name="chatbubble-outline" size={16} color="#fff" />
+                  </Pressable>
+                ), statusLine(f)))}
+                {data?.sent?.length ? (
+                  <>
+                    <View style={fs.h3}><Text style={fs.h3Text}>Requests you sent</Text></View>
+                    {data.sent.map((p) => personRow(p, <Text style={fs.time}>Sent</Text>, <Text style={fs.sub}>@{p.username}</Text>))}
+                  </>
+                ) : null}
+              </>
+            ) : null}
+            {sheet === 'onPixil' ? onPixil.map((p) => personRow(p, addChip(p), statusLine(p))) : null}
+          </ScrollView>
+        </View>
+      </SlideRightModal>
+
       <UserProfileModal
         visible={!!selectedProfileUser}
         onClose={() => setSelectedProfileUser(null)}
         user={selectedProfileUser}
+        onFriendStatusChange={() => load()}
       />
 
-
-
       <SlideRightModal visible={showSearch} onClose={() => { setShowSearch(false); setSearchQuery(''); }}>
-        <View style={[styles.searchModal, { paddingTop: insets.top, backgroundColor: colors.background }]}>
-          <View style={styles.searchModalHeader}>
-            <TouchableOpacity onPress={() => { setShowSearch(false); setSearchQuery(''); }}>
-              <Ionicons name="arrow-back" size={24} color={colors.text} />
-            </TouchableOpacity>
-            <View style={[styles.searchModalInput, { backgroundColor: colors.surface }]}>
-              <Ionicons name="search" size={18} color={colors.textSecondary} />
+        <View style={[fs.root, { paddingTop: insets.top }]}>
+          <View style={fs.sheetTop}>
+            <Pressable style={fs.round} onPress={() => { setShowSearch(false); setSearchQuery(''); }} hitSlop={6}><Ionicons name="chevron-back" size={22} color="#fff" /></Pressable>
+            <View style={fs.searchBox}>
+              <Ionicons name="search" size={18} color={DIM} />
               <TextInput
-                style={[styles.searchInput, { color: colors.text }]}
-                placeholder="Search people..."
-                placeholderTextColor={colors.textSecondary}
+                style={fs.searchInput}
+                placeholder="Find by username"
+                placeholderTextColor={DIM}
                 value={searchQuery}
                 onChangeText={setSearchQuery}
+                autoCapitalize="none"
+                autoCorrect={false}
                 autoFocus
               />
-              {searchQuery.length > 0 && (
-                <TouchableOpacity onPress={() => setSearchQuery('')}>
-                  <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
-                </TouchableOpacity>
-              )}
+              {searchQuery.length ? <Pressable onPress={() => setSearchQuery('')} hitSlop={6}><Ionicons name="close-circle" size={18} color={DIM} /></Pressable> : null}
             </View>
           </View>
-
-          {searching ? (
-            <ActivityIndicator style={{ marginTop: 40 }} color={LoopsColors.color1} />
-          ) : searchQuery.length < 2 ? (
-            <View style={styles.searchHint}>
-              <Ionicons name="search-outline" size={48} color={colors.textSecondary} />
-              <Text style={[styles.searchHintText, { color: colors.textSecondary }]}>
-                Search for people by username
-              </Text>
-            </View>
-          ) : searchResults.length === 0 ? (
-            <View style={styles.searchHint}>
-              <Ionicons name="person-outline" size={48} color={colors.textSecondary} />
-              <Text style={[styles.searchHintText, { color: colors.textSecondary }]}>
-                No users found for "{searchQuery}"
-              </Text>
-            </View>
+          {searching ? <ActivityIndicator style={{ marginTop: 40 }} color="#fff" /> : searchQuery.trim().length >= 2 && !searchResults.length ? (
+            <Text style={fs.empty}>Nobody called "{searchQuery.trim()}"</Text>
           ) : (
             <FlatList
               data={searchResults}
               keyExtractor={(item) => item.id}
-              renderItem={({ item }) => (
-                <TouchableOpacity
-                  style={[styles.searchResult, { borderBottomColor: colors.border }]}
-                  onPress={() => {
-                    setShowSearch(false);
-                    setSearchQuery('');
-                    setSelectedProfileUser(item);
-                  }}
-                >
-                  <Avatar uri={item.avatar} userId={item.id} size={48} />
-                  <View style={styles.searchResultContent}>
-                    <Text style={[styles.searchResultName, { color: colors.text }]}>
-                      {item.displayName || item.username}
-                    </Text>
-                    <Text style={[styles.searchResultUsername, { color: colors.textSecondary }]}>
-                      @{item.username}
-                    </Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
-                </TouchableOpacity>
-              )}
+              keyboardShouldPersistTaps="handled"
+              renderItem={({ item }) => {
+                const isFriend = friendsList.some((f) => f.id === item.id);
+                const sent = added.has(item.id) || !!data?.sent?.some((p) => p.id === item.id);
+                return personRow(item, isFriend ? <Text style={fs.time}>Friends</Text> : sent ? <Text style={fs.time}>Sent</Text> : addChip(item),
+                  <Text style={fs.sub}>@{item.username}</Text>);
+              }}
             />
           )}
         </View>
       </SlideRightModal>
 
-      {/* Inbox modal — shows the existing MessagesTab */}
+      {/* a chat (the inbox's chat screen) */}
       {showInbox ? (
         <View style={connectV3Styles.inboxOverlay}>
           <View style={[connectV3Styles.inboxCard, { paddingTop: insets.top + 8 }]}>
-            <View style={connectV3Styles.inboxHeader}>
-              <Pressable
-                onPress={() => {
-                  setShowInbox(false);
-                  setInboxInitialChat(null);
-                }}
-                hitSlop={8}
-                style={connectV3Styles.topIconBtn}
-              >
-                <Ionicons name="chevron-back" size={20} color="#fff" />
-              </Pressable>
-              <Text style={connectV3Styles.topTitle}>
-                {inboxMode === 'activity' ? 'Activity' : 'Inbox'}
-              </Text>
-              <Pressable
-                onPress={() => {
-                  setShowInbox(false);
-                  setInboxInitialChat(null);
-                  setActiveTab('profile');
-                }}
-                hitSlop={8}
-                style={connectV3Styles.topAvatarWrap}
-              >
-                <Avatar uri={user?.avatar} userId={user?.id} size={36} />
-              </Pressable>
-            </View>
             <MessagesTab
               initialConversation={inboxInitialChat}
               mode={inboxMode}
-              closeOnChatBack={!!inboxInitialChat}
-              onClose={() => {
-                setShowInbox(false);
-                setInboxInitialChat(null);
-              }}
+              closeOnChatBack
+              onClose={() => { setShowInbox(false); setInboxInitialChat(null); load(); }}
             />
           </View>
         </View>
@@ -1728,6 +1492,48 @@ export const ConnectScreen: React.FC = () => {
     </View>
   );
 };
+
+const fs = StyleSheet.create({
+  root: { flex: 1, backgroundColor: FBG },
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 6 },
+  h1: { color: '#fff', fontSize: 30, fontWeight: '900', letterSpacing: -0.6 },
+  round: { width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(255,255,255,0.1)', alignItems: 'center', justifyContent: 'center' },
+  dot: { position: 'absolute', right: -1, bottom: -1, backgroundColor: ONLINE_GREEN, borderWidth: 2.5, borderColor: FBG },
+  h3: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', paddingHorizontal: 16, marginTop: 22, marginBottom: 10 },
+  h3Text: { color: '#fff', fontSize: 19, fontWeight: '800', letterSpacing: -0.2 },
+  h3Link: { color: 'rgba(255,255,255,0.5)', fontSize: 14, fontWeight: '600' },
+  btn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 14, height: 50 },
+  white: { backgroundColor: '#fff' },
+  whiteText: { color: '#0b0d10', fontWeight: '800', fontSize: 16 },
+  ghost: { backgroundColor: 'rgba(255,255,255,0.1)' },
+  ghostText: { color: '#fff', fontWeight: '800', fontSize: 16 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 9, paddingHorizontal: 16 },
+  nm: { color: '#fff', fontWeight: '700', fontSize: 16 },
+  sub: { color: DIM, fontSize: 13.5, marginTop: 2 },
+  time: { color: 'rgba(255,255,255,0.4)', fontSize: 12.5, fontWeight: '600' },
+  chip: { borderRadius: 999, paddingVertical: 8, paddingHorizontal: 16, backgroundColor: '#fff', minWidth: 56, alignItems: 'center', justifyContent: 'center' },
+  chipGhost: { backgroundColor: 'rgba(255,255,255,0.12)' },
+  chipText: { color: '#0b0d10', fontWeight: '800', fontSize: 14 },
+  hero: { marginHorizontal: 16, marginTop: 14, borderRadius: 22, paddingTop: 22, paddingHorizontal: 18, paddingBottom: 18, backgroundColor: '#15171c', overflow: 'hidden' },
+  heroTitle: { color: '#fff', fontSize: 24, fontWeight: '900', letterSpacing: -0.4, lineHeight: 27 },
+  heroBody: { color: 'rgba(255,255,255,0.7)', fontSize: 14.5, lineHeight: 20, marginTop: 6, marginBottom: 16 },
+  req: { marginHorizontal: 16, marginTop: 12, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.07)', flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 14 },
+  badge: { minWidth: 22, height: 22, borderRadius: 11, backgroundColor: '#ff3b5c', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  badgeText: { color: '#fff', fontWeight: '800', fontSize: 12.5 },
+  f: { width: 76, alignItems: 'center' },
+  fName: { color: '#fff', fontWeight: '700', fontSize: 13.5, marginTop: 8, maxWidth: 76 },
+  fGame: { fontSize: 12, fontWeight: '800', maxWidth: 76 },
+  fGameDim: { color: 'rgba(255,255,255,0.5)', fontWeight: '600' },
+  live: { marginHorizontal: 16, marginTop: 16, borderRadius: 16, overflow: 'hidden', height: 84, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, gap: 12, backgroundColor: '#1b1e24' },
+  liveBg: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 },
+  liveShade: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.55)' },
+  unread: { width: 10, height: 10, borderRadius: 5 },
+  sheetTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10 },
+  sheetTitle: { color: '#fff', fontSize: 18, fontWeight: '800' },
+  searchBox: { flex: 1, height: 42, borderRadius: 21, backgroundColor: 'rgba(255,255,255,0.1)', flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14 },
+  searchInput: { flex: 1, color: '#fff', fontSize: 16 },
+  empty: { color: DIM, fontSize: 15, textAlign: 'center', marginTop: 48, paddingHorizontal: 32 },
+});
 
 const formatRelativeTime = (dateStr: string): string => {
   const diff = Date.now() - new Date(dateStr).getTime();

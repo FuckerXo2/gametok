@@ -107,7 +107,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onTabPress }) =
 
   const tabs: TabSpec[] = [
     { name: 'home', icon: 'game-controller-outline', iconActive: 'game-controller-outline', label: 'Games' },
-    { name: 'connect', icon: 'chatbubble-outline', iconActive: 'chatbubble-outline', label: 'Connect' },
+    { name: 'connect', icon: 'people-outline', iconActive: 'people', label: 'Friends' },
     { name: 'profile', icon: 'person-outline', iconActive: 'person', label: 'Me' },
   ];
 

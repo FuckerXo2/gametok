@@ -283,6 +283,25 @@ export const users = {
   }
 };
 
+// Friends (Pixil has friends, not followers: a request = they added you, accept = add them back)
+export type FriendPerson = {
+  id: string; username: string; displayName?: string; avatar?: string | null;
+  status?: 'online' | 'in-game' | 'idle' | 'offline'; gameId?: string | null;
+  lastSeen?: string | null; lastGameId?: string | null; at?: string;
+};
+export const friends = {
+  list: async (): Promise<{ friends: FriendPerson[]; requests: FriendPerson[]; sent: FriendPerson[]; onPixil: FriendPerson[] }> =>
+    request('/friends'),
+  add: async (userId: string) => request(`/users/${userId}/follow`, { method: 'POST' }),          // also cancels a sent request / removes a friend (toggle)
+  accept: async (userId: string) => request(`/users/${userId}/accept-request`, { method: 'POST' }),
+  decline: async (userId: string) => request(`/friends/${userId}/decline`, { method: 'POST' }),
+  // the player's own invite link (bonus Pixils when a friend joins); falls back to the site
+  inviteLink: async (): Promise<string> => {
+    try { const r: any = await request('/invites/me'); if (r?.url) return r.url; } catch {}
+    return 'https://pixil.fun';
+  },
+};
+
 // Games API — exclusively scoped to No Rules FC
 const isNoRulesFC = (game: any) => {
   if (!game) return false;

@@ -12,6 +12,7 @@ import {
   Modal,
   StatusBar,
   Alert,
+  Share,
 } from 'react-native';
 import { CustomImage as Image } from './CustomImage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -22,7 +23,7 @@ import { isLandscape, type Orientation } from '../constants/orientation';
 import { CATEGORIES, categoryLabel } from '../constants/categories';
 import { useAuth } from '../context/AuthContext';
 import { useAuthScreen, useNavigation, useDeepLink } from '../context/NavigationContext';
-import { API_URL, games as gamesApi, isListed, users as usersApi } from '../services/api';
+import { API_URL, games as gamesApi, isListed, users as usersApi, friends as friendsApi } from '../services/api';
 import { Avatar } from './Avatar';
 import { UserProfileModal } from './UserProfileModal';
 import { resolveGameThumbnail } from '../utils/thumbnails';
@@ -114,18 +115,18 @@ export const ExploreScreen: React.FC = () => {
   const [tokbuxOpen, setTokbuxOpen] = useState(false);
   const [recentGameIds, setRecentGameIds] = useState<string[]>([]);
 
-  const { sharedGameId, sharedGameQuery, clearSharedGame } = useDeepLink();
+  const { sharedGameId, sharedGameQuery, sharedJoinFriend, clearSharedGame } = useDeepLink();
   useEffect(() => {
     if (!sharedGameId) return;
-    const id = sharedGameId, launchQuery = sharedGameQuery;
+    const id = sharedGameId, launchQuery = sharedGameQuery, joinFriend = sharedJoinFriend || undefined;
     clearSharedGame();
     const known = allGames.find((x) => x.id === id);
-    if (known) { setPlayingGame({ ...known, launchQuery } as any); return; }
+    if (known) { setPlayingGame({ ...known, launchQuery, joinFriend } as any); return; }
     // not in the list yet (cold start from a link): ask for it, so it opens at its real address
     gamesApi.get(id).then((data: any) => {
       const g = data?.game || data;
-      setPlayingGame({ ...(g?.id ? g : { id, name: id }), launchQuery } as any);
-    }).catch(() => setPlayingGame({ id, name: id, launchQuery } as any));
+      setPlayingGame({ ...(g?.id ? g : { id, name: id }), launchQuery, joinFriend } as any);
+    }).catch(() => setPlayingGame({ id, name: id, launchQuery, joinFriend } as any));
   }, [sharedGameId, allGames]);
 
   // Games in the current category. Multi-label: a game shows under every category it carries.
@@ -214,7 +215,7 @@ export const ExploreScreen: React.FC = () => {
       const data = await gamesApi.get(String(gameOrId));
       const fetchedGame = data?.game || data;
       if (fetchedGame?.id) {
-        setPlayingGame(fetchedGame);
+        setPlayingGame(joinFriend ? { ...fetchedGame, joinFriend } : fetchedGame);
         gamesApi.recordPlay(fetchedGame.id).catch(() => {});
       }
     } catch (err) {
@@ -300,7 +301,7 @@ export const ExploreScreen: React.FC = () => {
         onOpen={(g) => openGame(g.id)}
         onJoinFriend={(g, friendId) => openGame(g.id, friendId)}
         onSearch={() => setSearchModalVisible(true)}
-        onFriends={() => setActiveTab('connect')}
+        onFriends={async () => { const url = await friendsApi.inviteLink(); Share.share({ message: `Play with me on Pixil! ${url}` }).catch(() => {}); }}
         onChat={(userId) => { setPendingChatUserId(userId); setActiveTab('connect'); }}
         onOpenShop={() => setTokbuxOpen(true)}
         refreshing={refreshing}
