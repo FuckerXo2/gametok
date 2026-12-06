@@ -14,6 +14,7 @@ import {
   Alert,
   Share,
 } from 'react-native';
+import { GameMeta, useLivePlaying } from './GameMeta';
 import { CustomImage as Image } from './CustomImage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -66,6 +67,7 @@ interface ExploreGame {
   createdAt?: string | null;
   thumbnail?: string;
   plays?: number;
+  tagline?: string | null;   // "Football · 5v5": shown under the game instead of plays
   likes?: number;
   color?: string;
   creatorDisplayName?: string | null;
@@ -102,6 +104,7 @@ export const ExploreScreen: React.FC = () => {
   const { setActiveTab, searchModalVisible, setSearchModalVisible, setPendingChatUserId } = useNavigation();
 
   const [allGames, setAllGames] = useState<ExploreGame[]>([]);
+  const live = useLivePlaying();
   const [creators, setCreators] = useState<ExploreCreator[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -278,10 +281,7 @@ export const ExploreScreen: React.FC = () => {
                 </View>
                 <View style={styles.gameCardMeta}>
                   <Text style={styles.gameCardName} numberOfLines={1}>{g.name}</Text>
-                  <View style={styles.gameCardPlays}>
-                    <Ionicons name="play" size={10} color="#a1a1aa" style={{ marginRight: 3 }} />
-                    <Text style={styles.gameCardPlaysText}>{formatCount(g.plays || 0)}</Text>
-                  </View>
+                  <GameMeta game={g} playing={live} style={styles.gameCardPlaysText} />
                 </View>
               </Pressable>
             ))}
@@ -369,10 +369,7 @@ export const ExploreScreen: React.FC = () => {
                             <Text style={styles.searchGameTitle} numberOfLines={1}>
                               {g.name}
                             </Text>
-                            <View style={styles.trendMetaRow}>
-                              <Ionicons name="people" size={10} color="rgba(255,255,255,0.85)" />
-                              <Text style={styles.trendMeta}>{formatCount(g.plays || 0)}</Text>
-                            </View>
+                            <GameMeta game={g} playing={live} style={styles.trendMeta} />
                           </View>
                         </Pressable>
                       ))}

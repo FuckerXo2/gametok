@@ -10,6 +10,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import { CustomImage as Image } from './CustomImage';
 import { useLayout } from '../theme/layout';
+import { GameMeta, useLivePlaying } from './GameMeta';
 import { resolveGameThumbnail } from '../utils/thumbnails';
 import { openAccountMenu } from './AccountMenu';
 import { StageSlot } from './SharedStage';
@@ -41,6 +42,7 @@ export interface HomeGame {
   thumbnail?: string;
   categories?: string[];
   plays?: number;
+  tagline?: string | null;
   createdAt?: string | null;
 }
 
@@ -70,7 +72,7 @@ const DEFAULT_CATALOG: HomeGame[] = [
     description: '5v5 hero football on the streets. No referee, no fouls, every player has a game-changing super move.',
     thumbnail: 'https://pub-b7694276c8f54290854b276638a93b62.r2.dev/web-games/no-rules-fc/thumb.jpg',
     categories: ['sports', 'action'],
-    plays: 87000,
+    tagline: 'Football · 5v5',
   },
 ];
 
@@ -87,7 +89,6 @@ const ago = (iso?: string) => {
 };
 
 const thumb = (g: HomeGame) => resolveGameThumbnail(g.thumbnail, g.id, g as any);
-const plays = (n?: number) => (!n ? '' : n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}K plays` : `${n} plays`);
 
 export const GamesHome = ({ games, recentIds, onOpen, onJoinFriend, onSearch, onFriends, onChat, onOpenShop, refreshing, onRefresh }: Props) => {
   const { isDark } = useTheme();
@@ -100,6 +101,7 @@ export const GamesHome = ({ games, recentIds, onOpen, onJoinFriend, onSearch, on
   const { setActiveTab } = useNavigation();
   const insets = useSafeAreaInsets();
   const { width, wide } = useLayout();
+  const live = useLivePlaying();
   // iPad: a taller stage, bigger cards, 3-4 games a row (phones: exactly as before)
   const TOP = wide ? 380 : 236, cols = 2, recentW = wide ? 230 : 150;
   const account = useAvatarAccount();
@@ -238,7 +240,7 @@ export const GamesHome = ({ games, recentIds, onOpen, onJoinFriend, onSearch, on
             <Pressable key={g.id} style={{ width: recentW }} onPress={() => tap(g)}>
               <Image source={{ uri: thumb(g) }} style={[styles.wide, { width: recentW, height: Math.round(recentW * 0.6), backgroundColor: cardBg }]} resizeMode="cover" />
               <Text style={[styles.name, { color: textColor }]} numberOfLines={1}>{g.name}</Text>
-              {g.plays ? <Text style={[styles.meta, { color: mutedColor }]}>{plays(g.plays)}</Text> : null}
+              <GameMeta game={g} playing={live} style={[styles.meta, { color: mutedColor }]} />
             </Pressable>
           ))}
         </ScrollView> : null}
@@ -250,14 +252,14 @@ export const GamesHome = ({ games, recentIds, onOpen, onJoinFriend, onSearch, on
         {featured && !wide ? <Pressable style={{ marginHorizontal: PAD, marginBottom: 14 }} onPress={() => tap(featured)}>
           <Image source={{ uri: thumb(featured) }} style={[styles.tall, { height: 120, backgroundColor: cardBg }]} resizeMode="cover" />
           <Text style={[styles.name, { color: textColor }, wide && styles.nameWide]} numberOfLines={1}>{featured.name}</Text>
-          {featured.plays ? <Text style={[styles.meta, { color: mutedColor }]}>{plays(featured.plays)}</Text> : null}
+          <GameMeta game={featured} playing={live} style={[styles.meta, { color: mutedColor }]} />
         </Pressable> : null}
         <View style={styles.grid}>
           {(wide ? forYou : grid).map((g) => (
             <Pressable key={g.id} style={{ width: cell }} onPress={() => tap(g)}>
               <Image source={{ uri: thumb(g) }} style={[styles.tall, { height: cellH, backgroundColor: cardBg }]} resizeMode="cover" />
               <Text style={[styles.name, { color: textColor }, wide && styles.nameWide]} numberOfLines={1}>{g.name}</Text>
-              {g.plays ? <Text style={[styles.meta, { color: mutedColor }]}>{plays(g.plays)}</Text> : null}
+              <GameMeta game={g} playing={live} style={[styles.meta, { color: mutedColor }]} />
             </Pressable>
           ))}
         </View>
