@@ -1267,7 +1267,7 @@ export const ConnectScreen: React.FC = () => {
       </View>
 
       <ScrollView
-        contentContainerStyle={{ paddingBottom: 120 }}
+        contentContainerStyle={[{ paddingBottom: 120 }, FCOL]}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#fff" />}
       >
@@ -1397,7 +1397,7 @@ export const ConnectScreen: React.FC = () => {
             <Text style={fs.sheetTitle}>{sheet === 'requests' ? 'Friend requests' : sheet === 'friends' ? `Friends (${friendsList.length})` : 'Playing on Pixil now'}</Text>
             <View style={{ width: 42 }} />
           </View>
-          <ScrollView contentContainerStyle={{ paddingBottom: 60 }}>
+          <ScrollView contentContainerStyle={[{ paddingBottom: 60 }, FCOL]}>
             {sheet === 'requests' ? (
               requests.length ? requests.map((p) => personRow(p, (
                 <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -1465,6 +1465,7 @@ export const ConnectScreen: React.FC = () => {
               data={searchResults}
               keyExtractor={(item) => item.id}
               keyboardShouldPersistTaps="handled"
+              contentContainerStyle={FCOL}
               renderItem={({ item }) => {
                 const isFriend = friendsList.some((f) => f.id === item.id);
                 const sent = added.has(item.id) || !!data?.sent?.some((p) => p.id === item.id);
@@ -1493,9 +1494,11 @@ export const ConnectScreen: React.FC = () => {
   );
 };
 
+// iPad: the Friends screens are one centred column (phones are narrower, so unchanged)
+const FCOL = { width: '100%' as const, maxWidth: 720, alignSelf: 'center' as const };
 const fs = StyleSheet.create({
   root: { flex: 1, backgroundColor: FBG },
-  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 6 },
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 6, ...FCOL },
   h1: { color: '#fff', fontSize: 30, fontWeight: '900', letterSpacing: -0.6 },
   round: { width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(255,255,255,0.1)', alignItems: 'center', justifyContent: 'center' },
   dot: { position: 'absolute', right: -1, bottom: -1, backgroundColor: ONLINE_GREEN, borderWidth: 2.5, borderColor: FBG },
@@ -1528,7 +1531,7 @@ const fs = StyleSheet.create({
   liveBg: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 },
   liveShade: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.55)' },
   unread: { width: 10, height: 10, borderRadius: 5 },
-  sheetTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10 },
+  sheetTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10, ...FCOL },
   sheetTitle: { color: '#fff', fontSize: 18, fontWeight: '800' },
   searchBox: { flex: 1, height: 42, borderRadius: 21, backgroundColor: 'rgba(255,255,255,0.1)', flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14 },
   searchInput: { flex: 1, color: '#fff', fontSize: 16 },

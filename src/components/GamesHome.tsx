@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import { CustomImage as Image } from './CustomImage';
+import { useLayout } from '../theme/layout';
 import { resolveGameThumbnail } from '../utils/thumbnails';
 import { openAccountMenu } from './AccountMenu';
 import { StageSlot } from './SharedStage';
@@ -98,7 +99,9 @@ export const GamesHome = ({ games, recentIds, onOpen, onJoinFriend, onSearch, on
 
   const { setActiveTab } = useNavigation();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, wide } = useLayout();
+  // iPad: a taller stage, bigger cards, 3-4 games a row (phones: exactly as before)
+  const TOP = wide ? 380 : 236, cols = 2, recentW = wide ? 230 : 150;
   const account = useAvatarAccount();
   const { user } = useAuth();
   const { presenceMap, presenceGames } = useSocket();
@@ -164,7 +167,8 @@ export const GamesHome = ({ games, recentIds, onOpen, onJoinFriend, onSearch, on
     if (onJoinFriend) onJoinFriend(g, f.id); else onOpen(g);
   };
   const tap = (g: HomeGame) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onOpen(g); };
-  const cell = (width - PAD * 2 - 10) / 2;
+  const cell = (width - PAD * 2 - 10 * (cols - 1)) / cols;
+  const cellH = wide ? Math.round(cell * 9 / 16) : 120;
 
   // the greeting follows who's online
   const one = online.length === 1 ? online[0] : null;
@@ -207,14 +211,14 @@ export const GamesHome = ({ games, recentIds, onOpen, onJoinFriend, onSearch, on
       <ScrollView contentContainerStyle={{ paddingBottom: 130 }} showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { onRefresh(); loadFriends(); }} tintColor={isDark ? '#fff' : '#47ab9a'} />}>
         {/* you */}
-        <View style={{ height: insets.top + 236, zIndex: 0 }}>
+        <View style={{ height: insets.top + TOP, zIndex: 0 }}>
           {/* the 3D stage fills the top */}
-          <View style={[styles.stageBox, { height: insets.top + 286 }]} pointerEvents="none">
+          <View style={[styles.stageBox, { height: insets.top + TOP + 50 }]} pointerEvents="none">
             <StageSlot name="games" avatar={account?.avatar ?? DEFAULT_AVATAR} look={isDark ? 'dark' : 'light'} focus="lobby" passive />
             {isDark ? <LinearGradient colors={['rgba(11,12,13,0)', bg]} style={styles.fade} /> : null}
           </View>
           {/* tapping your avatar opens Me (like Roblox's home) */}
-          <Pressable style={[styles.meTap, { top: insets.top + 56 }]} onPress={() => setActiveTab('profile')} accessibilityLabel="Your avatar" />
+          <Pressable style={[styles.meTap, { top: insets.top + 56, height: TOP }]} onPress={() => setActiveTab('profile')} accessibilityLabel="Your avatar" />
           <View style={[styles.topBar, { paddingTop: insets.top + 6 }]}>
             <Pressable style={[styles.round, { backgroundColor: isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.06)' }]} onPress={openAccountMenu} accessibilityLabel="Menu" hitSlop={6}><Ionicons name="menu" size={22} color={textColor} /></Pressable>
             <View style={[styles.row, { gap: 10 }]}>
@@ -222,8 +226,8 @@ export const GamesHome = ({ games, recentIds, onOpen, onJoinFriend, onSearch, on
               <Pressable style={[styles.tb, { backgroundColor: isDark ? '#000' : 'rgba(0,0,0,0.06)' }]} onPress={onOpenShop} hitSlop={6}><TokBuxIcon size={24} /><Text style={[styles.tbText, { color: textColor }]}>{(account?.tokbux ?? 0).toLocaleString()}</Text><View style={styles.tbPlus}><Text style={styles.tbPlusText}>+</Text></View></Pressable>
             </View>
           </View>
-          <View style={[styles.greet, { top: insets.top + 86 }]}>
-            <Text style={[styles.hey, { color: textColor }]}>Hey {firstName},{'\n'}ready?</Text>
+          <View style={[styles.greet, { top: insets.top + (wide ? 140 : 86) }, wide && { left: 40 }]}>
+            <Text style={[styles.hey, { color: textColor }, wide && styles.heyWide]}>Hey {firstName},{'\n'}ready?</Text>
             {greeting}
           </View>
         </View>
@@ -231,8 +235,8 @@ export const GamesHome = ({ games, recentIds, onOpen, onJoinFriend, onSearch, on
         {recent.length ? <Text style={[styles.heading, { color: textColor }]}>Jump back in</Text> : null}
         {recent.length ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: PAD, gap: 10 }}>
           {recent.map((g) => (
-            <Pressable key={g.id} style={{ width: 150 }} onPress={() => tap(g)}>
-              <Image source={{ uri: thumb(g) }} style={[styles.wide, { backgroundColor: cardBg }]} resizeMode="cover" />
+            <Pressable key={g.id} style={{ width: recentW }} onPress={() => tap(g)}>
+              <Image source={{ uri: thumb(g) }} style={[styles.wide, { width: recentW, height: Math.round(recentW * 0.6), backgroundColor: cardBg }]} resizeMode="cover" />
               <Text style={[styles.name, { color: textColor }]} numberOfLines={1}>{g.name}</Text>
               {g.plays ? <Text style={[styles.meta, { color: mutedColor }]}>{plays(g.plays)}</Text> : null}
             </Pressable>
@@ -243,16 +247,16 @@ export const GamesHome = ({ games, recentIds, onOpen, onJoinFriend, onSearch, on
           <Text style={[styles.heading, { marginHorizontal: 0, color: textColor }]}>For you</Text>
           <Pressable onPress={onSearch} hitSlop={8}><Text style={[styles.seeAll, { color: mutedColor }]}>See all</Text></Pressable>
         </View> : null}
-        {featured ? <Pressable style={{ marginHorizontal: PAD, marginBottom: 14 }} onPress={() => tap(featured)}>
+        {featured && !wide ? <Pressable style={{ marginHorizontal: PAD, marginBottom: 14 }} onPress={() => tap(featured)}>
           <Image source={{ uri: thumb(featured) }} style={[styles.tall, { height: 120, backgroundColor: cardBg }]} resizeMode="cover" />
-          <Text style={[styles.name, { color: textColor }]} numberOfLines={1}>{featured.name}</Text>
+          <Text style={[styles.name, { color: textColor }, wide && styles.nameWide]} numberOfLines={1}>{featured.name}</Text>
           {featured.plays ? <Text style={[styles.meta, { color: mutedColor }]}>{plays(featured.plays)}</Text> : null}
         </Pressable> : null}
         <View style={styles.grid}>
-          {grid.map((g) => (
+          {(wide ? forYou : grid).map((g) => (
             <Pressable key={g.id} style={{ width: cell }} onPress={() => tap(g)}>
-              <Image source={{ uri: thumb(g) }} style={[styles.tall, { height: 120, backgroundColor: cardBg }]} resizeMode="cover" />
-              <Text style={[styles.name, { color: textColor }]} numberOfLines={1}>{g.name}</Text>
+              <Image source={{ uri: thumb(g) }} style={[styles.tall, { height: cellH, backgroundColor: cardBg }]} resizeMode="cover" />
+              <Text style={[styles.name, { color: textColor }, wide && styles.nameWide]} numberOfLines={1}>{g.name}</Text>
               {g.plays ? <Text style={[styles.meta, { color: mutedColor }]}>{plays(g.plays)}</Text> : null}
             </Pressable>
           ))}
@@ -312,6 +316,8 @@ const styles = StyleSheet.create({
   meTap: { position: 'absolute', right: 0, width: '45%', height: 236 },
   fade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 60 },
   greet: { position: 'absolute', left: 18, right: '42%' },
+  heyWide: { fontSize: 40, lineHeight: 44 },
+  nameWide: { fontSize: 15 },
   hey: { color: TEXT, fontSize: 26, fontWeight: '900', letterSpacing: -0.6, lineHeight: 29 },
   greetSub: { color: MUTED, fontSize: 14, marginTop: 8 },
   greetSub2: { color: MUTED, fontSize: 13, flexShrink: 1 },

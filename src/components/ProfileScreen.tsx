@@ -27,8 +27,10 @@ import { AVATAR_V2 } from '../avatar/v2';
 import { buyItem, needsHeadshot, saveAvatar, syncAvatar, syncShop, uploadHeadshot, useAvatarAccount } from '../avatar/store';
 
 const { width: W, height: H } = Dimensions.get('window');
-const CELL = Math.floor((W - 16 * 2 - 10 * 2) / 3) - 1;   // three across (floored: a fraction over and the third wraps)
-const CARD2 = Math.floor((W - 16 * 2 - 12) / 2) - 1;       // the Shop's front: two big cards a row
+// iPad (700+ pt wide): twice the columns, so items stay item-sized instead of poster-sized (phones unchanged)
+const WIDE = W >= 700, N3 = WIDE ? 6 : 3, N2 = WIDE ? 4 : 2;
+const CELL = Math.floor((W - 16 * 2 - 10 * (N3 - 1)) / N3) - 1;   // three across on a phone (floored: a fraction over and the last wraps)
+const CARD2 = Math.floor((W - 16 * 2 - 12 * (N2 - 1)) / N2) - 1;  // the Shop's front: two big cards a row on a phone
 // the shop (where you buy) is black and gold like the TokBux coin: warm black sheet, gold selection, metallic gold buy
 const GOLD = '#dcb664', GOLD_LINE = 'rgba(220,182,100,0.25)', GOLD_METAL = ['#f5dc9a', '#dcb35f', '#b88a3c'] as const;
 const BG = '#0b0c0d', PANEL = '#0c0b09', CARD = '#161519', DIM = 'rgba(255,255,255,0.55)', ACCENT = '#47ab9a', GREEN = '#22c55e';
@@ -88,7 +90,7 @@ type Draft = { look: AvatarRecord; cart: string[] };   // on the stage, and the 
 
 // Body Type, like Roblox's triangle: it reshapes the body you have (never swaps it): slender top-left, stocky
 // top-right, a smaller build at the bottom. The knob's place is the record's shapeX (-1..1 across) and compact (0..1 down).
-const TRI_W = W - 120, TRI_H = TRI_W * 0.7;
+const TRI_W = Math.min(W, 430) - 120, TRI_H = TRI_W * 0.7;   // (a phone's size on an iPad too)
 const corners = { L: { x: 0, y: 0 }, R: { x: TRI_W, y: 0 }, B: { x: TRI_W / 2, y: TRI_H } };
 const shapeOf = (r: AvatarRecord) => ({ x: r.shapeX ?? 0, c: r.compact ?? 0 });
 function triPoint(x: number, c: number) {
@@ -690,7 +692,7 @@ export const ProfileScreen: React.FC<{ isActive?: boolean }> = ({ isActive }) =>
   // up close it's on you (a piece of clothing on yourself, not on a hero you're trying)
   const stageLook = shown?.wear && look ? shown.wear(shown.tab !== 'avatars' && look.character ? { ...look, character: null } : look) : look;
   const [rootH, setRootH] = useState(H - 84);   // the screen above the tab bar (measured)
-  const SHOW_TOP = insets.top + 104, SHOW_H = rootH * 0.56;
+  const SHOW_TOP = insets.top + 104, SHOW_H = rootH * (WIDE ? 0.66 : 0.56);   // (iPad: taller, so no empty band under it)
   const STAGE_H = editor ? H * 0.56 : H * 0.47;
 
   return (
@@ -1235,7 +1237,7 @@ const styles = StyleSheet.create({
   bodyPillOn: { backgroundColor: '#fff' },
   bodyPillText: { color: '#fff', fontSize: 16, fontWeight: '700' },
   swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: 14, padding: 20, justifyContent: 'center' },
-  swatchRing: { width: (W - 40 - 14 * 4) / 5, aspectRatio: 1, borderRadius: 999, padding: 4, borderWidth: 3, borderColor: 'transparent' },
+  swatchRing: { width: (Math.min(W, 560) - 40 - 14 * 4) / 5, aspectRatio: 1, borderRadius: 999, padding: 4, borderWidth: 3, borderColor: 'transparent' },
   swatchOn: { borderColor: ACCENT },
   swatch: { flex: 1, borderRadius: 999 },
   triBox: { width: TRI_W + 60, height: TRI_H + 60, alignSelf: 'center', marginTop: 8 },

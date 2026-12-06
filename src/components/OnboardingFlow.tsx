@@ -7,7 +7,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, Pressable, TextInput, ImageBackground, Image, ScrollView, KeyboardAvoidingView, Platform,
-  ActivityIndicator, Linking,
+  ActivityIndicator, Linking, useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -78,6 +78,7 @@ export const OnboardingFlow: React.FC<{ onComplete: () => void; isAuthLoading?: 
   onComplete, startWithLogin = false,
 }) => {
   const insets = useSafeAreaInsets();
+  const { width: winW } = useWindowDimensions();
   const { signup, login } = useAuth();
   const [step, setStep] = useState<Step>(startWithLogin ? 'signin' : 'welcome');
   const [body, setBody] = useState<Body | null>(null);
@@ -156,10 +157,12 @@ export const OnboardingFlow: React.FC<{ onComplete: () => void; isAuthLoading?: 
       </ImageBackground>
       <View style={[styles.welcomeLogo, { bottom: insets.bottom + 170 }]}><Logo /></View>
       <View style={[styles.welcomeBottom, { paddingBottom: insets.bottom + 18 }]}>
+        <View style={styles.welcomeCol}>
         <Button label="Get started" onPress={() => go('body')} />
         <Pressable onPress={() => go('signin')} hitSlop={8} style={{ paddingVertical: 10 }}>
           <Text style={styles.secondary}>I already have an account</Text>
         </Pressable>
+        </View>
       </View>
     </View>
   );
@@ -268,7 +271,7 @@ export const OnboardingFlow: React.FC<{ onComplete: () => void; isAuthLoading?: 
       <Text style={[styles.q, { textAlign: 'center' }]}>You're in!</Text>
       <Text style={[styles.qSub, { textAlign: 'center' }]}>Welcome to Pixil, {username}</Text>
       <Avatar h={330} tag={username} />
-      <View style={[styles.bottom, { position: 'absolute', left: 0, right: 0, bottom: 0, paddingBottom: insets.bottom + 16 }]}>
+      <View style={[styles.bottom, { position: 'absolute', left: 0, right: 0, bottom: 0, alignSelf: undefined, maxWidth: undefined, paddingBottom: insets.bottom + 16, paddingHorizontal: Math.max(20, (winW - COL) / 2 + 20) }]}>
         <Button label="Let's go" onPress={onComplete} />
       </View>
     </View>
@@ -346,6 +349,7 @@ const Pop = ({ x, y, s, delay, color }: { x: number; y: number; s: number; delay
 
 // a wheel column: month / day / year
 const ROW = 40;
+const COL = 560;
 const Column = ({ items, index, onChange }: { items: string[]; index: number; onChange: (i: number) => void }) => {
   const ref = useRef<ScrollView>(null);
   useEffect(() => { ref.current?.scrollTo({ y: index * ROW, animated: false }); }, []);
@@ -369,15 +373,17 @@ const styles = StyleSheet.create({
   word: { color: '#fff', fontSize: 40, fontWeight: '900', letterSpacing: 1.5, marginTop: 6 },
   tagline: { color: '#c9ccd2', fontSize: 15, marginTop: 4 },
   welcomeLogo: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
-  welcomeBottom: { position: 'absolute', left: 20, right: 20, bottom: 0, alignItems: 'stretch' },
+  welcomeBottom: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 20, alignItems: 'center' },
+  welcomeCol: { width: '100%', maxWidth: COL, alignItems: 'stretch' },
   secondary: { color: '#c9ccd2', fontSize: 15, fontWeight: '700', textAlign: 'center' },
-  top: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingBottom: 6 },
+  // (iPad: every screen is one centred column, COL wide; phones are narrower than that, so unchanged)
+  top: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingBottom: 6, width: '100%', maxWidth: COL, alignSelf: 'center' },
   bar: { flex: 1, height: 8, borderRadius: 4, overflow: 'hidden' },
   barRest: { position: 'absolute', top: 0, bottom: 0, right: 0, backgroundColor: '#1e1e24' },
-  page: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 20 },
+  page: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 20, width: '100%', maxWidth: COL, alignSelf: 'center' },
   q: { color: '#fff', fontSize: 27, fontWeight: '800' },
   qSub: { color: DIM, fontSize: 14, marginTop: 6 },
-  bottom: { paddingHorizontal: 20, paddingTop: 10, gap: 10 },
+  bottom: { paddingHorizontal: 20, paddingTop: 10, gap: 10, width: '100%', maxWidth: COL, alignSelf: 'center' },
   button: { borderRadius: 18, paddingBottom: 5, shadowOpacity: 0.35, shadowRadius: 14, shadowOffset: { width: 0, height: 8 }, elevation: 6 },
   buttonFace: { borderRadius: 18, height: 54, alignItems: 'center', justifyContent: 'center' },
   buttonText: { fontSize: 17, fontWeight: '800' },
